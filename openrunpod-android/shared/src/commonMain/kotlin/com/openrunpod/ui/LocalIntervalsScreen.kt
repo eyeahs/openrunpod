@@ -1,5 +1,6 @@
 package com.openrunpod.ui
 
+import com.openrunpod.intervals.workoutDisplayName
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -103,25 +104,25 @@ internal fun LocalIntervalsScreen(vm: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (active != null) {
-            Button(onClick = { openWorkout(active.runId) }) { Text("운동 화면 열기") }
+            Button(onClick = { openWorkout(active.runId) }) { Text(localized("운동 화면 열기", "Open workout")) }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("트레드밀 ML 추정", style = MaterialTheme.typography.titleMedium)
+                    Text(localized("트레드밀 ML 추정", "Treadmill ML estimate"), style = MaterialTheme.typography.titleMedium)
                     val mlSpeed = active.speedMps?.takeIf { pod.connected && it >= 0.5 }
                     Text(
                         mlSpeed?.let { formatUs("%.2f km/h · %s /km", it * 3.6, intervalPace(it * 3.6)) }
-                            ?: "연속 IMU 8초 수집 중",
+                            ?: localized("연속 IMU 8초 수집 중", "Collecting 8 s of IMU data"),
                         style = MaterialTheme.typography.titleLarge,
                     )
                     val metrics = listOfNotNull(
-                        active.gradePct?.takeIf { pod.connected }?.let { formatUs("경사 %.1f%%", it) },
-                        active.cadenceRpm?.takeIf { pod.connected }?.let { formatUs("한 발 %.0f rpm", it) },
+                        active.gradePct?.takeIf { pod.connected }?.let { formatUs(localized("경사 %.1f%%", "Grade %.1f%%"), it) },
+                        active.cadenceRpm?.takeIf { pod.connected }?.let { formatUs(localized("한 발 %.0f rpm", "One foot %.0f rpm"), it) },
                     )
                     if (metrics.isNotEmpty()) Text(metrics.joinToString(" · "))
                     live.mlSettingGradePct?.takeIf { pod.connected && live.mlTemporalSeconds == 8 }?.let {
-                        Text(formatUs("설정 경사 추정 %.2f%%", it))
+                        Text(formatUs(localized("설정 경사 추정 %.2f%%", "Estimated grade setting %.2f%%"), it))
                     }
-                    if (!pod.connected) Text("풋팟 재연결 대기 중")
+                    if (!pod.connected) Text(localized("풋팟 재연결 대기 중", "Waiting for pod to reconnect"))
                 }
             }
             var appliedText by rememberSaveable(active.runId) {
@@ -129,7 +130,7 @@ internal fun LocalIntervalsScreen(vm: MainViewModel) {
             }
             val edited = parseIntervalGrade(appliedText)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IntervalInput("트레드밀 설정 경사 (%)", appliedText, Modifier.weight(1f), KeyboardType.Decimal) {
+                IntervalInput(localized("트레드밀 설정 경사 (%)", "Grade setting (%)"), appliedText, Modifier.weight(1f), KeyboardType.Decimal) {
                     appliedText = it
                 }
                 OutlinedButton(
@@ -140,19 +141,19 @@ internal fun LocalIntervalsScreen(vm: MainViewModel) {
                             gradeText = intervalSpeedText(it)
                         }
                     },
-                ) { Text("적용") }
+                ) { Text(localized("적용", "Apply")) }
             }
-            active.treadmillSettingGradePct?.let { Text("적용 경사 ${intervalSpeedText(it)}%") }
+            active.treadmillSettingGradePct?.let { Text(localized("적용 경사 ${intervalSpeedText(it)}%", "Applied grade ${intervalSpeedText(it)}%")) }
             val step = active.workout.steps.getOrNull(active.stepIndex)
             step?.let {
                 val remainingMs = ((it.durationMs ?: 0) - active.stepElapsedMs).coerceAtLeast(0)
                 Text(it.title, style = MaterialTheme.typography.titleLarge)
-                if (it.target.isNotBlank()) Text("목표 ${it.target}")
-                Text("남은 시간 ${intervalClock(((remainingMs + 999) / 1000).toInt())}")
+                if (it.target.isNotBlank()) Text(localized("목표 ${it.target}", "Target ${it.target}"))
+                Text(localized("남은 시간 ${intervalClock(((remainingMs + 999) / 1000).toInt())}", "Remaining ${intervalClock(((remainingMs + 999) / 1000).toInt())}"))
             }
-            Text("전체 경과 ${intervalClock((active.elapsedMs / 1000).toInt())}")
+            Text(localized("전체 경과 ${intervalClock((active.elapsedMs / 1000).toInt())}", "Elapsed ${intervalClock((active.elapsedMs / 1000).toInt())}"))
             Button(onClick = vm::finishIntervalsRun, enabled = active.elapsedMs >= 1_000) {
-                Text("종료")
+                Text(localized("종료", "Finish"))
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -171,38 +172,38 @@ internal fun LocalIntervalsScreen(vm: MainViewModel) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IntervalInput("목표 페이스 (분:초/km)", pace, Modifier.weight(1f)) { value ->
+                IntervalInput(localized("목표 페이스 (분:초/km)", "Pace (min:s/km)"), pace, Modifier.weight(1f)) { value ->
                     editingPace = true
                     pace = value
                     speed = parseIntervalPace(value)?.let(::intervalSpeedText).orEmpty()
                 }
-                IntervalInput("목표 시속 (km/h)", speed, Modifier.weight(1f), KeyboardType.Decimal) { value ->
+                IntervalInput(localized("목표 시속 (km/h)", "Speed (km/h)"), speed, Modifier.weight(1f), KeyboardType.Decimal) { value ->
                     editingPace = false
                     speed = value
                     pace = parseIntervalSpeed(value)?.let(::intervalPace).orEmpty()
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IntervalInput("수행 시간 (분:초)", work, Modifier.weight(1f)) { work = it }
-                IntervalInput("휴식 시간 (분:초)", rest, Modifier.weight(1f)) { rest = it }
+                IntervalInput(localized("수행 시간 (분:초)", "Work (min:s)"), work, Modifier.weight(1f)) { work = it }
+                IntervalInput(localized("휴식 시간 (분:초)", "Rest (min:s)"), rest, Modifier.weight(1f)) { rest = it }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IntervalInput("웜업 (분:초)", warmup, Modifier.weight(1f)) { warmup = it }
-                IntervalInput("쿨다운 (분:초)", cooldown, Modifier.weight(1f)) { cooldown = it }
+                IntervalInput(localized("웜업 (분:초)", "Warm-up (min:s)"), warmup, Modifier.weight(1f)) { warmup = it }
+                IntervalInput(localized("쿨다운 (분:초)", "Cool-down (min:s)"), cooldown, Modifier.weight(1f)) { cooldown = it }
             }
-            IntervalInput("트레드밀 설정 경사 (%)", gradeText, Modifier.fillMaxWidth(), KeyboardType.Decimal) { gradeText = it }
-            IntervalInput("수행 횟수", repeats, Modifier.fillMaxWidth(), KeyboardType.Number) { repeats = it }
-            if (!plan.valid) Text("목표 속도, 블록 시간, 횟수와 설정 경사를 확인하세요.", color = MaterialTheme.colorScheme.error)
-            if (!pod.connected) Text("인터벌을 시작하려면 풋팟을 연결하세요.")
+            IntervalInput(localized("트레드밀 설정 경사 (%)", "Grade setting (%)"), gradeText, Modifier.fillMaxWidth(), KeyboardType.Decimal) { gradeText = it }
+            IntervalInput(localized("수행 횟수", "Repeats"), repeats, Modifier.fillMaxWidth(), KeyboardType.Number) { repeats = it }
+            if (!plan.valid) Text(localized("목표 속도, 블록 시간, 횟수와 설정 경사를 확인하세요.", "Check target speed, block times, repeats and grade."), color = MaterialTheme.colorScheme.error)
+            if (!pod.connected) Text(localized("인터벌을 시작하려면 풋팟을 연결하세요.", "Connect the pod to start intervals."))
             Button(
                 onClick = { vm.startLocalIntervals(plan, LocalIntervalPreset.entries.firstOrNull { it.name == presetName })?.let(openWorkout) },
                 enabled = plan.valid && pod.connected && run.progress == null && !run.busy && !run.retrySave &&
                     !awaitingChoice && !learning.busy && live.workoutRawSession == null,
-            ) { Text("인터벌 시작") }
+            ) { Text(localized("인터벌 시작", "Start intervals")) }
         }
         if (run.completion?.workout?.localInterval == true) {
             run.message?.let { Text(it) }
-            if (run.retrySave) TextButton(onClick = vm::retryIntervalsSave) { Text("저장 다시 시도") }
+            if (run.retrySave) TextButton(onClick = vm::retryIntervalsSave) { Text(localized("저장 다시 시도", "Retry save")) }
         }
     }
 }
@@ -247,10 +248,10 @@ internal fun ActivitySaveDialog(vm: MainViewModel, runId: String? = null) {
     var upload by rememberSaveable(completion.id, athleteId) { mutableStateOf(!stairs) }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(if (stairs) "${completion.workout.name} 종료" else "인터벌 종료") },
+        title = { Text(if (stairs) localized("${workoutDisplayName(completion.workout.name)} 종료", "Finish ${workoutDisplayName(completion.workout.name)}") else localized("인터벌 종료", "Finish intervals")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (stairs) "계단 활동과 원시 IMU 기록을 저장할까요?" else "이번 인터벌의 원시 IMU 기록을 저장할까요?")
+                Text(if (stairs) localized("계단 활동과 원시 IMU 기록을 저장할까요?", "Save stair activity and raw IMU data?") else localized("이번 인터벌의 원시 IMU 기록을 저장할까요?", "Save raw IMU data for these intervals?"))
                 if (athleteId != null || stairs) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -260,18 +261,18 @@ internal fun ActivitySaveDialog(vm: MainViewModel, runId: String? = null) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = upload, enabled = athleteId != null, onCheckedChange = null)
-                        Text("Intervals.icu 업로드")
+                        Text(localized("Intervals.icu 업로드", "Upload to Intervals.icu"))
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { vm.resolveActivitySave(save = true, uploadAthleteId = athleteId.takeIf { upload }) }) {
-                Text("저장")
+                Text(localized("저장", "Save"))
             }
         },
         dismissButton = {
-            TextButton(onClick = { vm.resolveActivitySave(save = false, uploadAthleteId = null) }) { Text("삭제") }
+            TextButton(onClick = { vm.resolveActivitySave(save = false, uploadAthleteId = null) }) { Text(localized("삭제", "Delete")) }
         },
     )
 }

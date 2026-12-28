@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.protocol.PodProtocol
 
 import android.content.Context
@@ -46,7 +48,7 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import kotlin.math.tan
 
-/** SharedPreferences가 설정의 원본이다. 화면과 서비스는 같은 스냅샷을 읽는다. */
+/** The UI and service read the same settings snapshot from SharedPreferences. */
 class Prefs internal constructor(
     private val sp: SharedPreferences,
 ) : SettingsRepository {
@@ -55,7 +57,7 @@ class Prefs internal constructor(
     private val mutableSettings = MutableStateFlow(readSettings())
     override val settings = mutableSettings.asStateFlow()
 
-    // SharedPreferences는 listener를 약한 참조로 보관하므로 앱 수명 동안 강하게 유지한다.
+    // SharedPreferences holds listeners weakly. Keep a strong reference for the app's lifetime.
     private val listener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             mutableSettings.value = readSettings()
@@ -147,7 +149,7 @@ class Prefs internal constructor(
         }
         editor.putString(ML_METRICS_KEY, encodeImuMetricExamples(metrics))
         editor.putBoolean(ML_METRICS_INCLINE_KEY, true)
-        check(editor.commit()) { "재학습 결과를 저장하지 못했습니다." }
+        check(editor.commit()) { localized("재학습 결과를 저장하지 못했습니다.", "Could not save the retrained model.") }
     }
 
     internal fun workoutTrainingSelection() = WorkoutTrainingSelection(
@@ -253,7 +255,7 @@ class Prefs internal constructor(
 
     internal fun saveMotionWindows(label: MotionLabel, windows: List<DoubleArray>) {
         if (!sp.edit().putString(motionKey(label), windows.asJsonWindows().toString()).commit()) {
-            throw java.io.IOException("동작 학습 기록을 저장하지 못했습니다.")
+            throw java.io.IOException(localized("동작 학습 기록을 저장하지 못했습니다.", "Could not save the motion training data."))
         }
     }
 
@@ -359,15 +361,15 @@ class Prefs internal constructor(
     override fun setDisplayGrade(value: Double) = edit { putFloat("last_display_grade", value.toFloat()) }
 
     override fun setDeckAngleDegrees(value: Double) {
-        require(value in -5.0..5.0) { "기본 각도는 -5°~5°로 입력하세요." }
-        // 기존 경사율 키를 유지해 저장된 보정값과 세션 메타데이터의 단위를 보존한다.
+        require(value in -5.0..5.0) { localized("기본 각도는 -5°~5°로 입력하세요.", "Enter a base angle between −5° and 5°.") }
+        // Keep the original percent grade key to preserve the units of saved calibrations and session metadata.
         val offsetPct = tan(Math.toRadians(value)) * 100.0
         edit { putFloat("deck_offset_pct", offsetPct.toFloat()) }
     }
 
     private fun edit(block: SharedPreferences.Editor.() -> Unit) {
         sp.edit().apply(block).apply()
-        // apply는 메모리 값을 즉시 바꾼다. 서비스 시작 전에도 최신 스냅샷을 보장한다.
+        // apply updates memory immediately so the latest snapshot is available before service startup.
         mutableSettings.value = readSettings()
     }
 

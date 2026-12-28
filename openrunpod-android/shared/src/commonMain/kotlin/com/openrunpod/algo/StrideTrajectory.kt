@@ -2,12 +2,12 @@ package com.openrunpod.algo
 
 import kotlin.math.hypot
 
-/** 벨트 기준 궤적(m). 각 걸음의 수평 변위를 +x로 정렬하며 절대 방위는 나타내지 않는다. */
+/** Belt-relative trajectory in meters. Align horizontal stride displacement with +x. Heading is arbitrary. */
 data class StrideTrajectory(
     val stride: Stride,
     val points: List<Vec3>,
 ) {
-    /** 벨트 경사 성분을 뺀 발의 수직 이동 폭. 몸통의 vertical oscillation과 구분한다. */
+    /** Foot travel in the vertical direction after removing belt slope. Torso oscillation is a separate metric. */
     val footVerticalExcursionM: Double get() {
         val end = points.last()
         val heights = points.map { it.z - if (end.x > 1e-9) end.z * it.x / end.x else 0.0 }
@@ -40,7 +40,7 @@ data class StridePlotBounds(
     val maxZ: Double = 0.30,
 )
 
-/** 표시용 메모리는 걸음 수와 점 수 모두 제한한다. 파이프라인 스레드에서만 변경한다. */
+/** Bound both stride and point counts for display. Mutate only on the pipeline thread. */
 class TrajectoryHistory {
     var snapshot: List<StrideTrajectory> = emptyList()
         private set

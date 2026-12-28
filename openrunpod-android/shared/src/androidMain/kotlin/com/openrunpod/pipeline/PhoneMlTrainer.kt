@@ -7,6 +7,9 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import com.openrunpod.data.SessionStore
 import com.openrunpod.ui.MlTrainingMode
+import com.openrunpod.ui.MlCoverage
+import com.openrunpod.ui.localized
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
@@ -63,11 +66,11 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
             w to s
         } else {
             val previous = if (active.manifest.optString("phone_training_layout") == layout.getString("id")) {
-                File(active.dir, name).readBytes().also { require(it.size == template.size) { "학습 모델 버전이 다릅니다." } }
+                File(active.dir, name).readBytes().also { require(it.size == template.size) { localized("학습 모델 버전이 다릅니다.", "Incompatible training model version.") } }
             } else {
                 require(active.manifest.getJSONObject("asset_sha256").getString(name) ==
                     layout.getJSONObject("base_hashes").getString(name)) {
-                    "현재 모델의 학습 가중치를 불러올 수 없습니다. 완전 재학습을 선택하세요."
+                    localized("현재 모델의 학습 가중치를 불러올 수 없습니다. 완전 재학습을 선택하세요.", "Cannot load the current model weights. Choose full retraining.")
                 }
                 template
             }
@@ -76,32 +79,79 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
         return Network(prefix, name, template, parameters, statistics, weights, stats)
     }
 
+    private fun plan(data: PhoneTrainingData, active: MlModelRepository.ModelFiles, fingerprint: String): MlTrainingPlan {
+        val issue = data.trainingIssue() ?: if (layout.getInt("revision") != 4) {
+            localized("P66 학습 그래프 버전이 다릅니다.", "Incompatible P66 training graph version.")
+        } else null
+        val recentIssue = when {
+            active.manifest.optString("training_exclusion_fingerprint") != fingerprint -> localized(
+                "학습 제외 설정이 변경되었습니다. 완전 재학습을 선택하세요.",
+                "Training exclusions have changed. Choose full retraining.",
+            )
+            !supportsRecent(active) -> localized(
+                "현재 모델의 학습 가중치를 불러올 수 없습니다. 완전 재학습을 선택하세요.",
+                "Cannot load the current model weights. Choose full retraining.",
+            )
+            else -> null
+        }
+        return MlTrainingPlan(data.rows, data.skippedRecords.size, issue, recentIssue)
+    }
+
+    private fun supportsRecent(active: MlModelRepository.ModelFiles): Boolean {
+        val compatible = active.manifest.optString("phone_training_layout") == layout.getString("id")
+        return listOf("speed" to MambaE23Model.MAMBA_ASSET, "grade" to MambaE23Model.E23_ASSET).all { (prefix, name) ->
+            if (compatible) {
+                assets.open("phone-training/$prefix-inference.onnx").use { it.available().toLong() } == File(active.dir, name).length()
+            } else active.manifest.getJSONObject("asset_sha256").getString(name) ==
+                layout.getJSONObject("base_hashes").getString(name)
+        }
+    }
+
+    suspend fun inspect(repository: MlModelRepository): MlCoverage {
+        val active = repository.current()
+        val basis = active.basis
+        val temporary = basis?.let { File.createTempFile("ml-comparison-", ".bin", context.cacheDir) }
+        try {
+            return PhoneTrainingData(temporary, basis).use { data ->
+                data.collect(sessions)
+                val coverage = plan(data, active, WorkoutBlockExclusions.fingerprint(sessions.root)).coverage()
+                if (basis != null) {
+                    val updated = try {
+                        MlModelComparison.compare(repository, active, data, basis)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        android.util.Log.w("PhoneMlTrainer", "Model comparison unavailable", failure)
+                        basis.copy(status = com.openrunpod.ui.MlComparisonStatus.Failed, digest = null)
+                    }
+                    currentCoroutineContext().ensureActive()
+                    repository.updateComparison(active, updated)
+                }
+                coverage
+            }
+        } finally {
+            temporary?.delete()
+        }
+    }
+
     suspend fun train(
         mode: MlTrainingMode,
         active: MlModelRepository.ModelFiles,
         stage: File,
         progress: suspend (String, Int) -> Unit,
     ) {
-        require(layout.getInt("revision") == 4) { "P66 학습 그래프 버전이 다릅니다." }
         val full = mode == MlTrainingMode.Full
         val exclusionFingerprint = WorkoutBlockExclusions.fingerprint(sessions.root)
-        require(full || active.manifest.optString("training_exclusion_fingerprint") == exclusionFingerprint) {
-            "학습 제외 설정이 변경되었습니다. 기존 가중치의 영향을 제거하려면 완전 재학습을 선택하세요."
-        }
         val coroutine = currentCoroutineContext()
         PhoneTrainingData(File(stage, "windows.bin")).use { data ->
             data.collect(sessions) { progress(it, 0) }
-            val latest = data.rows.maxOf { it.day }
-            val recent = data.rows.filter { ChronoUnit.DAYS.between(it.day, latest) < 4 }
-            val recentSet = recent.toHashSet()
-            val older = data.rows.filter { it !in recentSet }
-            // Include every available recent window and a deterministic replay sample of older ones.
-            val rows = if (full) data.rows else recent + older.shuffled(Random(42)).take(recent.size)
+            val rows = plan(data, active, exclusionFingerprint).select(mode)
+            val latest = rows.maxOf { it.day }
             val pairs = P24Statistics.pairs(rows)
             val epochs = if (full) maxOf(1, (100 * BATCH + rows.size - 1) / rows.size) else
                 maxOf(1, (30 * BATCH + rows.size - 1) / rows.size)
             val batches = List(epochs) { epoch -> rows.shuffled(Random(42 + epoch)).chunked(BATCH) }.flatten()
-            progress("속도·경사 학습창 ${rows.size}개 준비 완료", 1)
+            progress(localized("속도·경사 학습창 ${rows.size}개 준비 완료", "${rows.size} speed and grade windows ready"), 1)
 
             // Only one reverse-mode session is resident at a time.
             for ((index, names) in listOf(
@@ -127,7 +177,7 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
                     }
                 }
                 val grade = net.prefix == "grade"
-                val axis = if (grade) "경사" else "속도"
+                val axis = if (grade) localized("경사", "Grade") else localized("속도", "Speed")
                 val model = File(stage, "${net.prefix}-gradient.onnx")
                 assets.open("phone-training/${net.prefix}-gradient.onnx").use { input ->
                     model.outputStream().use { input.copyTo(it) }
@@ -154,10 +204,14 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
                                     loss += accumulate(session, net, input, row, gradient, weight, pairs[row])
                                 }
                                 optimizer.step(gradient, batch.size)
-                                require(loss.isFinite()) { "$axis 학습 손실이 유효하지 않습니다." }
+                                require(loss.isFinite()) { localized("$axis 학습 손실이 유효하지 않습니다.", "Invalid $axis training loss.") }
                                 if (step == 0 || (step + 1) % 5 == 0 || step == batches.lastIndex) {
                                     val percent = 2 + index * 47 + (step + 1) * 47 / batches.size
-                                    progress("$axis 학습 중 · ${step + 1}/${batches.size} · 손실 ${"%.3f".format(java.util.Locale.US, loss / batch.size)}", percent)
+                                    val value = "%.3f".format(java.util.Locale.US, loss / batch.size)
+                                    progress(localized(
+                                        "$axis 학습 중 · ${step + 1}/${batches.size} · 손실 $value",
+                                        "Training $axis · ${step + 1}/${batches.size} · loss $value",
+                                    ), percent)
                                 }
                             }
                         }
@@ -166,13 +220,13 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
                     model.delete()
                 }
                 if (!grade && full && pairs.isEmpty()) disableDetector(net, layout.getJSONObject("speed"))
-                require(net.weights.all(Float::isFinite)) { "$axis 학습 가중치가 유효하지 않습니다." }
+                require(net.weights.all(Float::isFinite)) { localized("$axis 학습 가중치가 유효하지 않습니다.", "Invalid $axis training weights.") }
                 net.parameters.write(net.template, net.weights)
                 net.statistics.write(net.template, net.stats)
                 File(stage, net.assetName).writeBytes(net.template)
             }
 
-            progress("새 모델의 추론 및 저장 검증 중", 97)
+            progress(localized("새 모델의 추론 및 저장 검증 중", "Verifying prediction and storage for the new model"), 97)
             val fixtureRows = listOf(rows.minBy { it.speed }, rows.maxBy { it.speed })
             assets.open(MambaE23Model.TREND_ASSET).use { input ->
                 File(stage, MambaE23Model.TREND_ASSET).outputStream().use { input.copyTo(it) }
@@ -184,7 +238,7 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
                 hashes.put(name, sha256(File(stage, name)))
             }
             check(WorkoutBlockExclusions.fingerprint(sessions.root) == exclusionFingerprint) {
-                "학습 제외 설정이 변경되었습니다. 다시 학습하세요."
+                localized("학습 제외 설정이 변경되었습니다. 다시 학습하세요.", "Training exclusions changed. Train again.")
             }
             val manifest = JSONObject()
                 .put("schema", 6).put("speed_model", "P66").put("grade_model", "E23-B4")
@@ -194,6 +248,8 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
                 .put("training_exclusion_fingerprint", exclusionFingerprint)
                 .put("total_windows", rows.size).put("training_steps", batches.size)
                 .put("training_sessions", JSONArray(rows.map { it.source }.distinct()))
+                .put("training_source_ids", JSONArray(data.sourceIds(rows) +
+                    if (full) emptySet() else active.trainingSourceIds()))
                 .put("skipped_records", JSONObject(data.skippedRecords))
                 .put("dates", JSONArray(rows.map { it.day.toString() }.distinct().sorted()))
                 .put("asset_sha256", hashes)
@@ -280,7 +336,7 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
                 require(values.remaining() == gradient.size)
                 for (i in gradient.indices) {
                     val value = values.get()
-                    require(value.isFinite()) { "역전파 결과가 유효하지 않습니다." }
+                    require(value.isFinite()) { localized("역전파 결과가 유효하지 않습니다.", "Invalid backpropagation result.") }
                     gradient[i] += value * weight
                 }
                 return (result[1] as OnnxTensor).floatBuffer.get()
@@ -306,7 +362,7 @@ internal class PhoneMlTrainer(private val context: Context, private val sessions
                 val predictedSpeed = candidate.predictSpeed(input, feature, baseOnly = true)
                 val predictedGrade = candidate.predictGrade(input, physics)
                 require(predictedSpeed.isFinite() && predictedSpeed in 0.01f..36f &&
-                    predictedGrade.isFinite() && predictedGrade in -30f..30f) { "새 모델 추론값이 유효 범위를 벗어났습니다." }
+                    predictedGrade.isFinite() && predictedGrade in -30f..30f) { localized("새 모델 추론값이 유효 범위를 벗어났습니다.", "New model prediction is out of range.") }
                 speed.putFloat(predictedSpeed)
                 input.forEach(speed::putFloat)
                 feature.cycles.forEach(speed::putFloat)

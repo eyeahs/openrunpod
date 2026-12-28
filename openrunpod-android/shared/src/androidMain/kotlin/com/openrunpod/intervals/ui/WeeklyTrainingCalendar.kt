@@ -1,5 +1,7 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.intervals.workoutDisplayName
+import com.openrunpod.ui.localized
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,7 +135,7 @@ internal fun WeeklyTrainingCalendar(
         details?.let { row ->
             AlertDialog(
                 onDismissRequest = { details = null },
-                title = { Text(row.entry.name) },
+                title = { Text(workoutDisplayName(row.entry.name)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TrainingMetrics(row.entry)
@@ -148,10 +150,10 @@ internal fun WeeklyTrainingCalendar(
                     TextButton(onClick = {
                         details = null
                         if (plan != null) onSelectRun(plan.id)
-                    }) { Text(if (plan == null) "닫기" else "계획 보기") }
+                    }) { Text(if (plan == null) localized("닫기", "Close") else localized("계획 보기", "View plan")) }
                 },
                 dismissButton = {
-                    if (row.plan?.isRun == true) TextButton(onClick = { details = null }) { Text("닫기") }
+                    if (row.plan?.isRun == true) TextButton(onClick = { details = null }) { Text(localized("닫기", "Close")) }
                 },
             )
         }
@@ -164,22 +166,22 @@ private fun WeeklyHeader(from: LocalDate, onWeek: (Int?) -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onWeek(-1) }) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "이전 주")
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = localized("이전 주", "Previous week"))
         }
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
                 .clickable { showDatePicker = true }.padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
-            Text("주간 훈련", style = MaterialTheme.typography.titleLarge)
-            Text("${from.monthValue}월 ${from.dayOfMonth}일 ~ ${from.plusDays(6).monthValue}월 ${from.plusDays(6).dayOfMonth}일",
+            Text(localized("주간 훈련", "Training week"), style = MaterialTheme.typography.titleLarge)
+            Text("${weekDate(from)} – ${weekDate(from.plusDays(6))}",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (LocalDate.now() !in from..from.plusDays(6)) {
-            IconButton(onClick = { onWeek(null) }) { Icon(TrainingToday, contentDescription = "오늘로 이동") }
+            IconButton(onClick = { onWeek(null) }) { Icon(TrainingToday, contentDescription = localized("오늘로 이동", "Go to today")) }
         }
-        IconButton(onClick = { onWeek(0) }) { Icon(Icons.Outlined.Refresh, contentDescription = "새로고침") }
+        IconButton(onClick = { onWeek(0) }) { Icon(Icons.Outlined.Refresh, contentDescription = localized("새로고침", "Refresh")) }
         IconButton(onClick = { onWeek(1) }) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "다음 주")
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = localized("다음 주", "Next week"))
         }
     }
     if (showDatePicker) {
@@ -194,9 +196,9 @@ private fun WeeklyHeader(from: LocalDate, onWeek: (Int?) -> Unit) {
                         onWeek(ChronoUnit.WEEKS.between(from, monday).toInt())
                     }
                     showDatePicker = false
-                }) { Text("이동") }
+                }) { Text(localized("이동", "Go")) }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("취소") } },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(localized("취소", "Cancel")) } },
         ) { DatePicker(state) }
     }
 }
@@ -210,12 +212,12 @@ private fun TrainingDaySection(day: LocalDate, rows: List<WeeklyTrainingRow>, on
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${day.monthValue}월 ${day.dayOfMonth}일", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(weekDate(day), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
-                Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN),
+                Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.forLanguageTag(localized("ko", "en"))),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.weight(1f))
-                Text("${rows.size}개", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(localized("${rows.size}개", "${rows.size}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)))
         }
@@ -238,7 +240,7 @@ private fun TrainingItemRow(row: WeeklyTrainingRow, onClick: () -> Unit) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (entry.planned || row.plan != null) TrainingIndicator(MaterialTheme.colorScheme.primary) {
-                    Icon(TrainingSchedule, "예정 운동", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(TrainingSchedule, localized("예정 운동", "Planned workout"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 }
                 if (!entry.planned) {
                     if (row.plan != null) Spacer(Modifier.width(4.dp))
@@ -247,7 +249,7 @@ private fun TrainingItemRow(row: WeeklyTrainingRow, onClick: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 TrainingSportIndicator(entry.graphSportType())
                 Spacer(Modifier.width(8.dp))
-                Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                Text(workoutDisplayName(entry.name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(10.dp))
@@ -262,7 +264,7 @@ private fun TrainingItemRow(row: WeeklyTrainingRow, onClick: () -> Unit) {
             }
             row.localResult?.let { result ->
                 Text(
-                    if (result.uploaded) "로컬 러닝 기록 저장됨 · Intervals.icu 업로드됨" else "로컬 러닝 기록 저장됨",
+                    if (result.uploaded) localized("로컬 러닝 기록 저장됨 · Intervals.icu 업로드됨", "Run saved and uploaded to Intervals.icu") else localized("로컬 러닝 기록 저장됨", "Run saved"),
                     Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -333,7 +335,7 @@ private fun TrainingSportIndicator(sport: TrainingSportType) {
 @Composable
 private fun ResultCheckIcon() {
     val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(16.dp).semantics { contentDescription = "완료 활동" }) {
+    Canvas(Modifier.size(16.dp).semantics { contentDescription = localized("완료 활동", "Completed activity") }) {
         val strokeWidth = size.minDimension * 0.11f
         drawCircle(color.copy(alpha = 0.18f), radius = size.minDimension / 2)
         drawCircle(color, radius = size.minDimension / 2 - strokeWidth / 2, style = Stroke(strokeWidth))
@@ -342,3 +344,8 @@ private fun ResultCheckIcon() {
         drawLine(color, joint, Offset(size.width * 0.74f, size.height * 0.34f), strokeWidth * 1.35f, StrokeCap.Round)
     }
 }
+
+private fun weekDate(day: LocalDate) = localized(
+    "${day.monthValue}월 ${day.dayOfMonth}일",
+    day.format(java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.ENGLISH)),
+)

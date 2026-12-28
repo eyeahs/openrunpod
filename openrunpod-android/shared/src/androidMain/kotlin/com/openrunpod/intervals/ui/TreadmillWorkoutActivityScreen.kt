@@ -1,5 +1,7 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.intervals.workoutDisplayName
+import com.openrunpod.ui.localized
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -109,21 +111,21 @@ internal fun LocalWorkoutActivityScreen(vm: MainViewModel, runId: String, onClos
         val parsed = value.replace(',', '.').toDoubleOrNull()?.takeIf { it in LOCAL_TREADMILL_GRADE_RANGE }
         AlertDialog(
             onDismissRequest = { editGrade = false },
-            title = { Text("트레드밀 설정 경사") },
-            text = { OutlinedTextField(value, { value = it }, label = { Text("경사 (%)") }, singleLine = true,
+            title = { Text(localized("트레드밀 설정 경사", "Treadmill grade setting")) },
+            text = { OutlinedTextField(value, { value = it }, label = { Text(localized("경사 (%)", "Grade (%)")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
             confirmButton = { TextButton(enabled = parsed != null, onClick = {
                 parsed?.let { vm.setLocalIntervalGrade(runId, it) }
                 editGrade = false
-            }) { Text("적용") } },
-            dismissButton = { TextButton(onClick = { editGrade = false }) { Text("취소") } },
+            }) { Text(localized("적용", "Apply")) } },
+            dismissButton = { TextButton(onClick = { editGrade = false }) { Text(localized("취소", "Cancel")) } },
         )
     }
     TreadmillWorkoutLayout(
-        title = workout.name,
+        title = workoutDisplayName(workout.name),
         blocks = blocks,
         cursor = block.startSecond + (progress.stepElapsedMs / 1000).toInt().coerceIn(0, block.durationSeconds),
-        phase = step.title,
+        phase = workoutDisplayName(step.title),
         remainingSeconds = ((remaining + 999) / 1000).toInt(),
         remainingFraction = fraction,
         waiting = step.recovery || step.target.isBlank(),
@@ -133,24 +135,26 @@ internal fun LocalWorkoutActivityScreen(vm: MainViewModel, runId: String, onClos
         blockIndex = progress.stepIndex + 1,
         blockCount = workout.steps.size,
         onStop = { stop = true },
-        actions = { TextButton(onClick = { editGrade = true }) { Text("설정 경사 변경") } },
+        actions = { TextButton(onClick = { editGrade = true }) { Text(localized("설정 경사 변경", "Change grade")) } },
     )
 }
 
 private fun TreadmillProgramProgress.graphBlocks(): List<RoutineBlock> {
+    val warmupCount = if (walkingStart) 0 else 1
     val targets = buildList {
-        if (!walkingStart) add(Triple(treadmillWarmup, PROGRAM_WARMUP_SECONDS, "웜업"))
+        if (!walkingStart) add(Triple(treadmillWarmup, PROGRAM_WARMUP_SECONDS, localized("웜업", "Warm-up")))
         steps.forEach { step ->
             add(Triple(step.target, step.durationSeconds ?: (RAW_PREPARE_MS / 1000).toInt() + RAW_TRAINING_SECONDS,
-                step.role?.title ?: if (step.isStride) "스트라이드" else "학습"))
+                step.role?.title ?: if (step.isStride) localized("스트라이드", "Stride") else localized("학습", "Training")))
         }
-        finishSteps.forEach { step -> add(Triple(step.target, step.seconds, if (step.isStride) "스트라이드" else "회복")) }
+        finishSteps.forEach { step -> add(Triple(step.target, step.seconds, if (step.isStride) localized("스트라이드", "Stride") else localized("회복", "Recovery"))) }
     }
     var start = 0
     return targets.mapIndexed { index, (target, seconds, title) ->
-        RoutineBlock(index, title, if (title == "회복") "recovery" else "work",
+        val recovery = finishSteps.getOrNull(index - steps.size - warmupCount)?.isStride == false
+        RoutineBlock(index, title, if (recovery) "recovery" else "work",
             formatUs("%.1f km/h · %.1f%%", target.speed, target.grade), seconds, start, start + seconds,
-            isRecovery = title == "회복").also { start = it.endSecond }
+            isRecovery = recovery).also { start = it.endSecond }
     }
 }
 
@@ -169,16 +173,16 @@ internal fun ProgramWorkoutActivityScreen(vm: MainViewModel, onClose: () -> Unit
     if (stopPrompt) {
         AlertDialog(
             onDismissRequest = { vm.resolveTreadmillProgramStop(null) },
-            title = { Text("프로그램 학습 중단") },
-            text = { Text("지금까지 수행한 학습과 운동 기록을 저장할까요?") },
-            dismissButton = { TextButton(onClick = { vm.resolveTreadmillProgramStop(null) }) { Text("계속") } },
+            title = { Text(localized("프로그램 학습 중단", "Stop training program")) },
+            text = { Text(localized("지금까지 수행한 학습과 운동 기록을 저장할까요?", "Save the training data and workout so far?")) },
+            dismissButton = { TextButton(onClick = { vm.resolveTreadmillProgramStop(null) }) { Text(localized("계속", "Continue")) } },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { vm.resolveTreadmillProgramStop(false) }) {
-                        Text("삭제", color = MaterialTheme.colorScheme.error)
+                        Text(localized("삭제", "Delete"), color = MaterialTheme.colorScheme.error)
                     }
                     TextButton(onClick = { vm.resolveTreadmillProgramStop(true) }) {
-                        Text("저장", fontWeight = FontWeight.Bold)
+                        Text(localized("저장", "Save"), fontWeight = FontWeight.Bold)
                     }
                 }
             },
@@ -195,15 +199,16 @@ internal fun ProgramWorkoutActivityScreen(vm: MainViewModel, onClose: () -> Unit
     val stridePreparing = finishStep?.isStride == true && (finishSeconds ?: 0) > BASIC_STRIDE_SECONDS
     val waiting = current.restPreparing || warmupSeconds != null || (finishStep != null && (!finishStep.isStride || stridePreparing)) ||
         (finishStep == null && state.preparing)
+    val isStride = current.steps.getOrNull(current.completed - current.previouslyCompleted)?.isStride == true
     val phase = when {
-        current.restPreparing -> "정지 학습"
-        warmupSeconds != null -> "웜업"
-        stridePreparing -> "스트라이드 준비"
-        finishStep?.isStride == true -> "스트라이드"
-        finishStep != null -> "회복"
-        block.title == "스트라이드" -> if (state.preparing) "스트라이드 준비" else "스트라이드 기록"
-        state.preparing -> "준비"
-        else -> "기록"
+        current.restPreparing -> localized("정지 학습", "Standing still")
+        warmupSeconds != null -> localized("웜업", "Warm-up")
+        stridePreparing -> localized("스트라이드 준비", "Prepare for stride")
+        finishStep?.isStride == true -> localized("스트라이드", "Stride")
+        finishStep != null -> localized("회복", "Recovery")
+        isStride -> if (state.preparing) localized("스트라이드 준비", "Prepare for stride") else localized("스트라이드 기록", "Recording stride")
+        state.preparing -> localized("준비", "Prepare")
+        else -> localized("기록", "Recording")
     }
     val remaining = when {
         current.restPreparing -> if (state.learningRest) state.seconds else REST_TRAINING_SECONDS
@@ -235,7 +240,7 @@ internal fun ProgramWorkoutActivityScreen(vm: MainViewModel, onClose: () -> Unit
     var gait by rememberSaveable(current.completed, active?.key) { mutableStateOf<TreadmillGait?>(null) }
     val defaultGait = active?.let {
         if (current.gradeRole == GradeCaptureRole.Walk) TreadmillGait.Walking
-        else if (block.title == "스트라이드") TreadmillGait.Running
+        else if (isStride) TreadmillGait.Running
         else treadmillProgramGait(it, if (current.walkingStart) TreadmillCapture.Training else TreadmillCapture.Validation)
     }
     val displayedGait = gait ?: defaultGait
@@ -249,7 +254,7 @@ internal fun ProgramWorkoutActivityScreen(vm: MainViewModel, onClose: () -> Unit
     val adjusting = active != null && state.preparing
     val previous = if (adjusting) target(blocks.getOrNull(index - 1)) else null
     TreadmillWorkoutLayout(
-        title = if (current.steps.firstOrNull()?.walkingOnly == true) "트레드밀 걷기 학습" else "트레드밀 런닝 학습",
+        title = if (current.steps.firstOrNull()?.walkingOnly == true) localized("트레드밀 걷기 학습", "Treadmill walking") else localized("트레드밀 런닝 학습", "Treadmill running"),
         highlightSpeed = adjusting && target(block)?.speed != previous?.speed,
         highlightGrade = adjusting && target(block)?.grade != previous?.grade,
         blocks = blocks,
@@ -267,7 +272,7 @@ internal fun ProgramWorkoutActivityScreen(vm: MainViewModel, onClose: () -> Unit
         targetGait = displayedGait,
         onGaitClick = changeGait,
         actions = {
-            if (current.restPreparing) Text("벨트를 멈추고 10초간 가만히 서 있으세요.")
+            if (current.restPreparing) Text(localized("벨트를 멈추고 10초간 가만히 서 있으세요.", "Stop the belt and stand still for 10 seconds."))
             current.gradeRole?.let { Text(it.title, style = MaterialTheme.typography.bodySmall) }
         },
     )
@@ -313,8 +318,8 @@ private fun TreadmillWorkoutLayout(
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                    TextButton(onClick = onStop) { Text("중단", color = MaterialTheme.colorScheme.error) }
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                    TextButton(onClick = onStop) { Text(localized("중단", "Stop"), color = MaterialTheme.colorScheme.error) }
                 }
                 RoutineWorkoutGraphCanvas(blocks, blocks.lastOrNull()?.endSecond ?: 0,
                     height = graphHeight, sportType = TrainingSportType.RUNNING, progressSeconds = cursor)
@@ -322,17 +327,17 @@ private fun TreadmillWorkoutLayout(
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text("$phase · 남은 시간", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+                        Text(localized("$phase · 남은 시간", "$phase · Remaining"), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
                         Text("$blockIndex/$blockCount", color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     RemainingTimeBar(remainingSeconds, remainingFraction, waiting)
                     MetricPair(
-                        "목표 속도", "목표 경사", target, large = true, speedGait = targetGait,
+                        localized("목표 속도", "Target speed"), localized("목표 경사", "Target grade"), target, large = true, speedGait = targetGait,
                         onGaitClick = onGaitClick, highlightSpeed = highlightSpeed, highlightGrade = highlightGrade,
                     )
-                    MetricPair("측정 속도", "측정 경사", measured)
-                    MetricPair("다음 속도", "다음 경사", next ?: WorkoutTarget(null, null))
+                    MetricPair(localized("측정 속도", "Live speed"), localized("측정 경사", "Live grade"), measured)
+                    MetricPair(localized("다음 속도", "Next speed"), localized("다음 경사", "Next grade"), next ?: WorkoutTarget(null, null))
                     actions()
                 }
             }
@@ -348,7 +353,7 @@ private fun RemainingTimeBar(seconds: Int, fraction: Float, waiting: Boolean) {
         .background(if (waiting) Color(0xFFB91C1C) else Color.Black)
         .border(1.dp, MaterialTheme.colorScheme.outline, shape)
         .semantics {
-            contentDescription = "남은 시간 ${formatClock(seconds)}"
+            contentDescription = localized("남은 시간 ${formatClock(seconds)}", "Time remaining ${formatClock(seconds)}")
             progressBarRangeInfo = ProgressBarRangeInfo(remaining, 0f..1f)
         }, contentAlignment = Alignment.Center) {
         Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(remaining).background(Color(0xFF1565C0)))
@@ -377,7 +382,7 @@ private fun Metric(label: String, value: Double?, unit: String, large: Boolean, 
             fontWeight = if (large) FontWeight.Bold else FontWeight.Medium,
             color = if (highlight) Color.Red else MaterialTheme.colorScheme.onBackground, maxLines = 1)
         if (gait != null) {
-            Text("(${gait.title})", fontSize = 24.sp, lineHeight = 28.sp,
+            Text(if (gait == TreadmillGait.Walking) localized("(걷기)", "(Walking)") else localized("(러닝)", "(Running)"), fontSize = 24.sp, lineHeight = 28.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFFFF5252),
                 modifier = if (onGaitClick != null) Modifier.clickable(role = Role.Button, onClick = onGaitClick) else Modifier)
         }
@@ -386,7 +391,7 @@ private fun Metric(label: String, value: Double?, unit: String, large: Boolean, 
 
 @Composable
 private fun StopWorkoutDialog(onDismiss: () -> Unit, onStop: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("운동을 중단할까요?") },
-        confirmButton = { TextButton(onClick = onStop) { Text("중단") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("계속") } })
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(localized("운동을 중단할까요?", "Stop the workout?")) },
+        confirmButton = { TextButton(onClick = onStop) { Text(localized("중단", "Stop")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(localized("계속", "Continue")) } })
 }

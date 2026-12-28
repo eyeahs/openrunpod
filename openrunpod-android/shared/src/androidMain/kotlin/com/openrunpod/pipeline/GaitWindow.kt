@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.ml.MotionLabel
 
 internal class GaitWindow {
@@ -42,7 +44,7 @@ internal class GaitWindow {
 }
 
 internal class GaitDecision(private val supported: String) {
-    private val labels = listOf("걷기", "달리기", "스텝밀")
+    private val labels = listOf(localized("걷기", "Walking"), localized("달리기", "Running"), localized("스텝밀", "Stepmill"))
     init {
         require(supported.length == 3 && supported.all { it == '0' || it == '1' } && '1' in supported)
     }
@@ -67,10 +69,10 @@ internal class GaitDecision(private val supported: String) {
     }
 
     fun title(motion: MotionLabel?): String {
-        if (motion == MotionLabel.Stationary) return "정지"
-        if (windows < 2) return "판정 대기 중"
+        if (motion == MotionLabel.Stationary) return localized("정지", "Stationary")
+        if (windows < 2) return localized("판정 대기 중", "Classifying…")
         if (supported == "001") {
-            return if (motion == MotionLabel.StairsUp && confirmed == 2) labels[2] else "판정 대기 중"
+            return if (motion == MotionLabel.StairsUp && confirmed == 2) labels[2] else localized("판정 대기 중", "Classifying…")
         }
         val label = when {
             motion == MotionLabel.StairsUp && supported[2] == '0' -> if (supported[0] == '1') 0 else 1
@@ -78,6 +80,6 @@ internal class GaitDecision(private val supported: String) {
             motion == MotionLabel.Running && supported[1] == '0' -> 0
             else -> confirmed
         }
-        return labels.getOrNull(label ?: -1) ?: "판정 대기 중"
+        return labels.getOrNull(label ?: -1) ?: localized("판정 대기 중", "Classifying…")
     }
 }

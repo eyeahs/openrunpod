@@ -1,5 +1,7 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.intervals.workoutDisplayName
+import com.openrunpod.ui.localized
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
@@ -75,7 +77,7 @@ internal fun RunningBlockPanel(
     val inclinePercent = remember(block) { block?.runningInclinePercent() ?: 0f }
     val repeatProgressText = remember(block) { block?.runningRepeatProgressText().orEmpty() }
     val blockDurationText = formatClock(block?.durationSeconds ?: 0)
-    val blockTitle = block?.title
+    val blockTitle = block?.title?.let(::workoutDisplayName)
         ?.replace("Workout", "", ignoreCase = true)
         ?.trim()
         .orEmpty()
@@ -98,7 +100,7 @@ internal fun RunningBlockPanel(
         ) {
             Text(
                 text = listOf(
-                    "Block ${blockIndex + 1} / $blockCount",
+                    localized("구간", "Block") + " ${blockIndex + 1} / $blockCount",
                     repeatProgressText,
                     blockDurationText,
                     blockTitle
@@ -117,8 +119,8 @@ internal fun RunningBlockPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RunningTargetStepper(
-                    label = "페이스",
-                    actionLabel = "속도",
+                    label = localized("페이스", "Pace"),
+                    actionLabel = localized("속도", "Speed"),
                     value = paceText,
                     supportingValue = speedText,
                     onDecrease = onSpeedDecrease,
@@ -150,7 +152,7 @@ internal fun RunningBlockPanel(
                     )
                 }
                 RunningTargetStepper(
-                    label = "경사도",
+                    label = localized("경사도", "Grade"),
                     value = inclineText.takeIf { it != "-" } ?: "0%",
                     onDecrease = onInclineDecrease,
                     onIncrease = onInclineIncrease,
@@ -192,7 +194,7 @@ internal fun RunningTargetStepper(
         ) {
             RunningTargetStepButton(
                 icon = Icons.Outlined.Add,
-                contentDescription = "$actionLabel 증가",
+                contentDescription = localized("$actionLabel 증가", "Increase $actionLabel"),
 
                 enabled = canIncrease,
                 onStep = onIncrease
@@ -228,7 +230,7 @@ internal fun RunningTargetStepper(
             }
             RunningTargetStepButton(
                 icon = RemoveIcon,
-                contentDescription = "$actionLabel 감소",
+                contentDescription = localized("$actionLabel 감소", "Decrease $actionLabel"),
 
                 enabled = canDecrease,
                 onStep = onDecrease

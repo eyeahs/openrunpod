@@ -8,6 +8,7 @@ import com.openrunpod.data.RunningSample
 import com.openrunpod.data.SessionReplay
 import com.openrunpod.data.SessionStore
 import com.openrunpod.data.read
+import com.openrunpod.ui.localized
 import com.openrunpod.protocol.ImuConverter
 import com.openrunpod.protocol.PodProtocol
 import kotlinx.coroutines.currentCoroutineContext
@@ -23,45 +24,61 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.sqrt
 
 /** Disk-backed windows keep heap usage independent of the number of recordings. */
-internal class PhoneTrainingData(private val file: File) : AutoCloseable {
+internal class PhoneTrainingData(
+    private val file: File? = null,
+    private val comparison: ComparisonBasis? = null,
+) : AutoCloseable {
     data class Row(
         val offset: Long, val speed: Float, val grade: Float, val day: LocalDate, val source: String,
         val blockStartMs: Long? = null,
         val p05: P05Features,
+        val gradeCovered: Boolean = false,
     )
-    private val store = RandomAccessFile(file, "rw")
+    private val store = file?.let { RandomAccessFile(it, "rw") }
     private val bytes = ByteBuffer.allocate(GradePhysics.INPUT_SIZE * 4).order(ByteOrder.LITTLE_ENDIAN)
     private val entries = mutableListOf<Row>()
     val rows: List<Row> get() = entries
     private val skipped = linkedMapOf<String, String>()
     val skippedRecords: Map<String, String> get() = skipped
 
+    private val provenance = mutableMapOf<String, Set<String>>()
+    fun sourceIds(rows: List<Row>) = rows.flatMapTo(mutableSetOf()) { provenance.getValue(it.source) }
+
+    private val eligibleSources = mutableSetOf<String>()
+    val comparisonRows get() = rows.filter { it.source in eligibleSources }
     private val history = P05Context(strideSeconds = 8)
 
     private fun add(input: FloatArray, speed: Double, grade: Double, day: LocalDate, source: String,
                     endMs: Double, blockStartMs: Long? = null) {
-        val features = history.observe(P05Features.compute(input, GradePhysics.compute(input)), endMs.toLong())
+        val physics = GradePhysics.compute(input)
+        val features = history.observe(P05Features.compute(input, physics), endMs.toLong())
         require(speed.isFinite() && speed > 0 && grade.isFinite() && grade in -30.0..30.0)
-        bytes.clear()
-        bytes.asFloatBuffer().put(input)
-        val offset = store.length()
-        store.seek(offset)
-        store.write(bytes.array())
-        entries += Row(offset, speed.toFloat(), grade.toFloat(), day, source, blockStartMs, features)
+        val keepRaw = store != null && (comparison == null || source in eligibleSources)
+        val offset = if (keepRaw) checkNotNull(store).length() else -1L
+        if (keepRaw && store != null) {
+            bytes.clear()
+            bytes.asFloatBuffer().put(input)
+            store.seek(offset)
+            store.write(bytes.array())
+        }
+        entries += Row(offset, speed.toFloat(), grade.toFloat(), day, source, blockStartMs, features, physics.coverage > 0)
     }
 
     fun read(row: Row): FloatArray {
-        store.seek(row.offset)
-        store.readFully(bytes.array())
+        val input = checkNotNull(store)
+        input.seek(row.offset)
+        input.readFully(bytes.array())
         bytes.clear()
         return FloatArray(GradePhysics.INPUT_SIZE).also { bytes.asFloatBuffer().get(it) }
     }
 
-    suspend fun collect(sessions: SessionStore, progress: suspend (String) -> Unit) {
+    /** A scan without a backing file collects the same eligible rows without writing the IMU tensors. */
+    suspend fun collect(sessions: SessionStore, progress: suspend (String) -> Unit = {}) {
         val context = currentCoroutineContext()
         val dirs = sessions.root.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") && !it.isStairActivity() }
             .sortedBy { it.name }
         val intervals = dirs.filter {
+            SessionReplay.meta(it, "capture_purpose") != TreadmillCapture.Validation.name &&
             SessionReplay.meta(it, "local_interval") == "true" &&
                 File(it, WORKOUT_TARGETS).isFile && File(it, "packet_timing.csv").isFile &&
                 (SessionReplay.meta(it, "recording_duration_ms")?.toLongOrNull() ?: 0) > 0
@@ -77,12 +94,20 @@ internal class PhoneTrainingData(private val file: File) : AutoCloseable {
             val day = captureDay(dir) ?: continue
             // Extracted interval archives and the original stream contain the same samples.
             if (training && SessionReplay.meta(dir, "source_workout_id")?.let { it in successfulIntervals } == true) continue
-            if (training && (ImuTrainingRecording.purpose(dir) != TreadmillCapture.Training ||
+            val purpose = ImuTrainingRecording.purpose(dir)
+            if (training && (purpose != TreadmillCapture.Training ||
                     (SessionReplay.meta(dir, "recording_duration_ms")?.toLongOrNull() ?: 0) <= 0)) continue
-            progress("학습 기록 준비 중 · ${index + 1}/${dirs.size}")
+            val original = SessionReplay.meta(dir, "source_workout_id")
+            val ids = setOfNotNull(dir.name, original, SessionReplay.meta(dir, "treadmill_program_id"))
+            provenance[dir.name] = ids
+            if (comparison != null && original == null &&
+                comparison.accepts(ids, SessionReplay.meta(dir, "recording_started_at_ms")?.toLongOrNull())) {
+                eligibleSources += dir.name
+            }
+            progress(localized("학습 기록 준비 중 · ${index + 1}/${dirs.size}", "Preparing records · ${index + 1}/${dirs.size}"))
             history.reset()
             val startCount = entries.size
-            val startBytes = store.length()
+            val startBytes = store?.length() ?: 0L
             try {
                 if (training) collectTraining(dir, day, context::ensureActive)
                 else {
@@ -92,18 +117,24 @@ internal class PhoneTrainingData(private val file: File) : AutoCloseable {
             } catch (failure: IllegalArgumentException) {
                 // A malformed or unsupported recording must not contribute a partial prefix.
                 entries.subList(startCount, entries.size).clear()
-                store.setLength(startBytes)
-                skipped[dir.name] = failure.message ?: "원시 기록 형식 오류"
+                store?.setLength(startBytes)
+                skipped[dir.name] = failure.message ?: localized("원시 기록 형식 오류", "Invalid raw recording")
             }
         }
-        if (skipped.isNotEmpty()) progress("학습 기록 준비 완료 · 형식 오류 ${skipped.size}개 제외")
+        if (skipped.isNotEmpty()) progress(localized(
+            "학습 기록 준비 완료 · 형식 오류 ${skipped.size}개 제외",
+            "Records ready · ${skipped.size} invalid records excluded",
+        ))
+    }
+
+    fun trainingIssue(): String? {
         val speeds = rows.map { it.speed }.distinct().size
         val grades = rows.map { it.grade }.distinct().size
-        require(rows.size >= 12 && speeds >= 2 && grades >= 2) {
-            "연속 8초 학습창 12개 및 속도·경사 각각 2개 이상의 조건이 필요합니다. " +
-                "현재 기록 ${dirs.size}개, 학습창 ${rows.size}개, 속도 ${speeds}개, 경사 ${grades}개." +
-                (skipped.entries.firstOrNull()?.let { " 제외된 기록: ${it.key} (${it.value})" } ?: "")
-        }
+        if (rows.size >= 12 && speeds >= 2 && grades >= 2) return null
+        return localized(
+            "연속 8초 학습창 12개 및 속도·경사 각각 2개 이상의 조건이 필요합니다. 현재 학습창 ${rows.size}개, 속도 ${speeds}개, 경사 ${grades}개.",
+            "Training requires 12 continuous 8-second windows and at least 2 speeds and 2 grades. Found ${rows.size} windows, ${speeds} speeds and ${grades} grades.",
+        )
     }
 
     private fun captureDay(dir: File): LocalDate? {
@@ -124,7 +155,7 @@ internal class PhoneTrainingData(private val file: File) : AutoCloseable {
         val grade = recording.treadmillIncline?.settingPct ?: return
         if (recording.labels.voids.isNotEmpty() || speed <= 0) return
         val gait = SessionReplay.meta(dir, "gait")
-        if (gait == TreadmillGait.Walking.title && speed !in 3.0..5.0) return
+        if (gait == TreadmillGait.Walking.title && speed !in 3.0..5.9) return
         if (gait != TreadmillGait.Walking.title && gait != TreadmillGait.Running.title && speed <= 6.5) return
         val window = MambaE23Model.WindowBuffer(strideSeconds = 8)
         val strides = StrideGate(dir)
@@ -270,7 +301,7 @@ internal class PhoneTrainingData(private val file: File) : AutoCloseable {
                 squares[i] += value * value
             }
         }
-        require(count > 0) { "경사 학습에 필요한 유효 물리 특징이 없습니다." }
+        require(count > 0) { localized("경사 학습에 필요한 유효 물리 특징이 없습니다.", "No valid physical features for grade training.") }
         return FloatArray(sum.size * 2) { i ->
             if (i < sum.size) (sum[i] / count).toFloat()
             else {
@@ -281,7 +312,7 @@ internal class PhoneTrainingData(private val file: File) : AutoCloseable {
     }
 
     override fun close() {
-        store.close()
-        file.delete()
+        store?.close()
+        file?.delete()
     }
 }

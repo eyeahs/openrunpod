@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.data.isStairActivity
 import com.openrunpod.data.SessionReplay
 import com.openrunpod.data.SessionStore
@@ -164,7 +166,7 @@ internal class TreadmillCutoffEvaluation(private val store: SessionStore) {
             if (development.map { it.case }.distinct().size < 2 || held.none { it.case.speed < 10 } ||
                 held.none { it.case.speed >= 10 }
             ) {
-                return Result(current.copy(highSpeed = highSpeed), "저속 기준 유지 · 새 기록 ${records.size}개 · 미사용 저속·고속 검증 조건 필요")
+                return Result(current.copy(highSpeed = highSpeed), localized("저속 기준 유지 · 새 기록 ${records.size}개 · 미사용 저속·고속 검증 조건 필요", "Low-speed threshold retained · ${records.size} new recordings · Reserve separate low- and high-speed validation settings"))
             }
 
             val fast = held.filter { it.case.speed >= 10 }
@@ -180,11 +182,11 @@ internal class TreadmillCutoffEvaluation(private val store: SessionStore) {
             }
 
             val chosen = TreadmillCutoffs(select(current.speed, false), select(current.grade, true), highSpeed)
-            val outcome = if (chosen == current) "기존 기준 유지" else "새 기준 적용"
+            val outcome = if (chosen == current) localized("기존 기준 유지", "Kept current thresholds") else localized("새 기준 적용", "Applied new thresholds")
             val speedError = mae(held, chosen.speed, false)
             val gradeError = mae(held, chosen.grade, true)
             return Result(chosen, formatUs(
-                "%s · 기준 선택 %d개 / 별도 확인 %d개 · 검증 MAE %.2f km/h / %.2f%%p",
+                localized("%s · 기준 선택 %d개 / 별도 확인 %d개 · 검증 MAE %.2f km/h / %.2f%%p", "%s · Selection %d / independent checks %d · Validation MAE %.2f km/h / %.2f pp"),
                 outcome, development.size, held.size, speedError, gradeError,
             ))
         }

@@ -1,11 +1,13 @@
 package com.openrunpod.ml
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.platform.formatUs
 import kotlin.math.roundToLong
 import com.openrunpod.algo.Stride
 import kotlin.math.abs
 
-/** ML 입력 특징. 순서를 바꾸면 기존 모델과 호환되지 않으므로 VERSION을 올릴 것 */
+/** Increment VERSION when changing feature order to avoid loading incompatible models. */
 object StrideFeatures {
     const val VERSION = 1
     val NAMES =
@@ -23,9 +25,9 @@ object StrideFeatures {
         )
 
     /**
-     * 앞의 4개(속도·보폭 계열)는 학습 범위 밖으로 외삽되어야 하지만, 그 뒤의 보조 특징은 ±4σ로 자른다.
-     * 예: 평지에서만 학습한 모델을 경사에서 쓰면 vert_m이 학습 분포의 수십 σ 밖으로 나가
-     * 그 가중치(평지 데이터에서는 사실상 노이즈로 정해짐)가 속도를 크게 틀어지게 할 수 있다.
+     * Allow extrapolation for the first four speed and stride features. Clamp auxiliary features to ±4σ.
+     * For example, vert_m on an incline can lie tens of standard deviations outside level-only training data.
+     * A coefficient fitted mostly to noise on level ground could then introduce a large speed error.
      */
     const val CLAMP_FROM = 4
 
@@ -53,9 +55,9 @@ class LabeledStride(
 )
 
 /**
- * 학습 결과.
- * - 선형 보정: label ≈ a * zupt + b  (정적 분석의 개인 보정)
- * - ML: 걸음 특징 → 속도 릿지 회귀 (데이터가 충분할 때만)
+ * Training results.
+ * - Personal linear correction for static analysis: label ≈ a * zupt + b
+ * - ML speed regression on stride features when enough data is available
  */
 class SpeedModel(
     val calibA: Double,
@@ -81,7 +83,7 @@ object Trainer {
         data: List<LabeledStride>,
         nowMillis: Long,
     ): SpeedModel {
-        require(data.isNotEmpty()) { "라벨된 걸음이 없습니다" }
+        require(data.isNotEmpty()) { localized("라벨된 걸음이 없습니다", "No labeled strides.") }
         val sessions = data.map { it.session }.distinct()
         val (a, b) = fitCalibration(data)
         val ml = fitMl(data)
@@ -89,7 +91,7 @@ object Trainer {
         return SpeedModel(a, b, ml, StrideFeatures.VERSION, nowMillis, data.size, sessions.size, report)
     }
 
-    /** 속도 범위가 좁으면 절편을 추정할 수 없으므로 원점 통과 스케일만 맞춤 */
+    /** Fit only a scale through the origin when the speed range is too narrow to estimate an intercept. */
     fun fitCalibration(data: List<LabeledStride>): Pair<Double, Double> {
         val x = data.map { it.stride.zuptSpeed }
         val y = data.map { it.labelMps }
@@ -117,7 +119,7 @@ object Trainer {
         return Ridge.fit(data.map { StrideFeatures.vector(it.stride) }, y.toDoubleArray(), LAMBDA)
     }
 
-    /** 세션 하나씩 빼고 학습 → 뺀 세션으로 검증 (같은 세션 걸음끼리는 너무 비슷해서 랜덤 분할은 과대평가됨) */
+    /** Hold out one session at a time. Random splits overstate accuracy because strides within a session are similar. */
     private fun buildReport(
         data: List<LabeledStride>,
         sessions: List<String>,
@@ -128,24 +130,24 @@ object Trainer {
         val sb = StringBuilder()
         val labels = data.map { it.labelMps * 3.6 }
         sb.appendLine(
-            formatUs("학습 데이터: 세션 %d개, 걸음 %d개, 라벨 %.1f~%.1f km/h",
+            formatUs(localized("학습 데이터: 세션 %d개, 걸음 %d개, 라벨 %.1f~%.1f km/h", "Training data: %d sessions, %d strides, labels %.1f–%.1f km/h"),
                 sessions.size,
                 data.size,
                 labels.min(),
                 labels.max(),
             ),
         )
-        sb.appendLine(formatUs("선형 보정: label = %.4f × ZUPT %+.3f m/s", a, b))
+        sb.appendLine(formatUs(localized("선형 보정: label = %.4f × ZUPT %+.3f m/s", "Linear correction: label = %.4f × ZUPT %+.3f m/s"), a, b))
         sb.appendLine(
             if (hasMl) {
-                "ML: 릿지 회귀 (특징 ${StrideFeatures.NAMES.size}개)"
+                localized("ML: 릿지 회귀 (특징 ${StrideFeatures.NAMES.size}개)", "ML: ridge regression (${StrideFeatures.NAMES.size} features)")
             } else {
-                "ML: 데이터 부족으로 미학습 (걸음 ${MIN_ML_STRIDES}개 이상, 속도 2개 이상 필요)"
+                localized("ML: 데이터 부족으로 미학습 (걸음 ${MIN_ML_STRIDES}개 이상, 속도 2개 이상 필요)", "ML requires at least $MIN_ML_STRIDES strides and two speeds.")
             },
         )
 
         if (sessions.size < 2) {
-            sb.appendLine("교차검증: 세션이 2개 이상이어야 가능")
+            sb.appendLine(localized("교차검증: 세션이 2개 이상이어야 가능", "Cross-validation requires two or more sessions."))
             return sb.toString()
         }
 
@@ -158,7 +160,7 @@ object Trainer {
             if (train.isEmpty() || test.isEmpty()) continue
             val (ca, cb) = fitCalibration(train)
             val ml = fitMl(train)
-            // 같은 라벨(정속 구간)별 평균 속도로 비교: 실제로 보게 될 값은 평균 속도이므로
+            // Compare mean speeds for each constant-speed label to match the displayed averages.
             for ((_, seg) in test.groupBy { (it.labelMps * 100).roundToLong() }) {
                 val label = seg.first().labelMps
                 errRaw += pctErr(seg.map { it.stride.zuptSpeed }.average(), label)
@@ -169,9 +171,9 @@ object Trainer {
                 }
             }
         }
-        sb.appendLine("교차검증 (세션 제외, 정속 구간 평균 속도 기준 절대오차)")
-        sb.appendLine(fmtErr("  ZUPT 원본", errRaw))
-        sb.appendLine(fmtErr("  ZUPT 보정", errCal))
+        sb.appendLine(localized("교차검증 (세션 제외, 정속 구간 평균 속도 기준 절대오차)", "Leave-one-session-out validation (absolute error in mean steady speed)"))
+        sb.appendLine(fmtErr(localized("  ZUPT 원본", "  Raw ZUPT"), errRaw))
+        sb.appendLine(fmtErr(localized("  ZUPT 보정", "  Corrected ZUPT"), errCal))
         sb.appendLine(if (errMl.isEmpty()) "  ML        : -" else fmtErr("  ML", errMl))
         return sb.toString()
     }
@@ -188,6 +190,6 @@ object Trainer {
         if (e.isEmpty()) {
             "$name: -"
         } else {
-            formatUs("%-10s: 평균 %.2f%%, 최대 %.2f%% (구간 %d개)", name, e.average(), e.max(), e.size)
+            formatUs(localized("%-10s: 평균 %.2f%%, 최대 %.2f%% (구간 %d개)", "%-10s: mean %.2f%%, max %.2f%% (%d intervals)"), name, e.average(), e.max(), e.size)
         }
 }

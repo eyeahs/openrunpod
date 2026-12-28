@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import java.io.File
 import kotlin.math.abs
 
@@ -18,7 +20,7 @@ internal class WorkoutSpeedReference(dir: File) {
     }
 
     init {
-        require(excluded.all { start -> targets.any { it.at == start } }) { "학습 제외 블록 정보를 확인할 수 없습니다." }
+        require(excluded.all { start -> targets.any { it.at == start } }) { localized("학습 제외 블록 정보를 확인할 수 없습니다.", "Could not verify excluded workout blocks.") }
     }
 
     val lastTargetMs get() = targets.lastOrNull()?.at ?: 0L

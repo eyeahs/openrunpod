@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.algo.AccelCalibration
 import com.openrunpod.algo.Stride
 import com.openrunpod.ml.LabeledStride
@@ -35,13 +37,13 @@ internal fun File.isStairActivity(): Boolean {
     }
 }
 
-/** strides.csv 한 줄 = 걸음 하나 (+ 라벨, 없으면 빈 칸) */
+/** One stride per row in strides.csv. Leave missing labels blank. */
 object StrideCsv {
     const val HEADER =
         "start_idx,end_idx,label_mps,time_s,length_m,horiz_m,vert_m," +
             "peak_gyro,peak_acc_g,sat_frac,resid_v,low_gyro_frac,zupt_mps,label_grade_pct,estimated_gct_ms"
 
-    /** 새 필드는 뒤에 추가한다. 경사/GCT가 없는 기존 파일도 읽을 수 있다. */
+    /** Append new fields so older files without grade or GCT remain readable. */
     fun line(
         s: Stride,
         labelMps: Double?,
@@ -90,7 +92,7 @@ object StrideCsv {
         }
     }
 
-    /** 경사 라벨 (열 14, 없으면 null) */
+    /** Grade label in column 14, or null if absent. */
     fun parseGrade(line: String): Double? =
         line
             .split(',')
@@ -98,7 +100,7 @@ object StrideCsv {
             ?.takeIf { it.isNotBlank() }
             ?.toDoubleOrNull()
 
-    /** 걸음 + 속도 라벨 + 경사 라벨. labels.txt의 무효 구간에 든 걸음은 라벨 없음으로 읽는다 */
+    /** Read strides with speed and grade labels. Ignore labels in void intervals from labels.txt. */
     fun read(dir: File): List<Triple<Stride, Double?, Double?>> {
         val f = File(dir, "strides.csv")
         if (!f.exists()) return emptyList()
@@ -113,7 +115,7 @@ object StrideCsv {
         }
     }
 
-    /** 무효 구간의 라벨을 파일에서도 지운다 (PC에서 strides.csv만 읽는 분석도 맞도록). 기록 종료 시 호출 */
+    /** Clear voided labels on disk at session end so standalone analyses of strides.csv also honor them. */
     fun blankVoidLabels(dir: File) {
         val labels = LabelLog.read(dir)
         val f = File(dir, "strides.csv")
@@ -135,11 +137,11 @@ object StrideCsv {
 }
 
 /**
- * 세션 폴더 구성
- *   raw.csv     원시 IMU (나중에 알고리즘을 고쳐도 재처리 가능하도록 전부 저장)
- *   sync.csv    ODR 추정용 동기 정보
- *   strides.csv 걸음별 특징 + 라벨
- *   meta.txt    ODR 등
+ * Session directory layout
+ *   raw.csv     All IMU samples for replay with updated algorithms
+ *   sync.csv    Sync points for ODR estimation
+ *   strides.csv Stride features and labels
+ *   meta.txt    ODR and other session metadata
  */
 class SessionRecorder(
     val dir: File,
@@ -233,7 +235,7 @@ class SessionRecorder(
 
     private fun flushIfNeeded() {
         val now = System.currentTimeMillis()
-        if (now - lastFlush > 5000) { // 앱이 죽어도 최근 몇 초만 잃도록
+        if (now - lastFlush > 5000) { // Limit data loss to the last few seconds if the app crashes.
             flush()
             lastFlush = now
         }
@@ -277,7 +279,7 @@ class SessionStore(
         var dir = File(root, id)
         var suffix = 1
         while (!dir.mkdir()) {
-            if (!dir.exists()) throw IOException("세션 폴더를 만들 수 없습니다: ${dir.name}")
+            if (!dir.exists()) throw IOException(localized("세션 폴더를 만들 수 없습니다: ${dir.name}", "Could not create session folder ${dir.name}."))
             dir = File(root, "${id}_${suffix++}")
         }
         return dir
@@ -285,7 +287,7 @@ class SessionStore(
 
     internal fun checkWorkoutTrainingAvailable(dir: File) {
         val approved = File(dir, WORKOUT_TRAINING_APPROVAL).isFile
-        check(!workoutTrainingSelection().isLocked(dir, approved)) { "이미 학습에 추가된 활동입니다. ML 재학습 후 다시 선택할 수 있습니다." }
+        check(!workoutTrainingSelection().isLocked(dir, approved)) { localized("이미 학습에 추가된 활동입니다. ML 재학습 후 다시 선택할 수 있습니다.", "This activity has already been added. Retrain to select it again.") }
     }
 
     private fun legacySessionStart(id: String): Long? = runCatching {
@@ -403,17 +405,17 @@ class SessionStore(
         File(root, id).deleteRecursively()
     }
 
-    /** 표시 이름만 저장한다. 폴더 ID와 학습 라벨의 세션 식별자는 유지한다. */
+    /** Update only the display name. Preserve the directory ID and session references in training labels. */
     fun rename(
         id: String,
         name: String,
     ) {
         val trimmed = name.trim()
-        require(trimmed.isNotEmpty() && trimmed.length <= MAX_NAME_LENGTH) { "이름은 1~${MAX_NAME_LENGTH}자로 입력하세요." }
-        require(trimmed.none { it.isISOControl() }) { "이름에는 줄바꿈이나 제어 문자를 넣을 수 없습니다." }
+        require(trimmed.isNotEmpty() && trimmed.length <= MAX_NAME_LENGTH) { localized("이름은 1~${MAX_NAME_LENGTH}자로 입력하세요.", "Enter a name of 1–${MAX_NAME_LENGTH} characters.") }
+        require(trimmed.none { it.isISOControl() }) { localized("이름에는 줄바꿈이나 제어 문자를 넣을 수 없습니다.", "Names cannot contain line breaks or control characters.") }
         val dir = File(root, id).canonicalFile
         require(dir.parentFile == root.canonicalFile && dir.isDirectory && File(dir, "strides.csv").isFile) {
-            "기록을 찾을 수 없습니다."
+            localized("기록을 찾을 수 없습니다.", "Recording not found.")
         }
         File(dir, "name.txt").writeText(trimmed)
     }
@@ -421,7 +423,7 @@ class SessionStore(
     internal fun previewWorkoutRaw(id: String): List<String> {
         val dir = File(root, id).canonicalFile
         require(dir.parentFile == root.canonicalFile && SessionReplay.meta(dir, "workout_id") != null) {
-            "워크아웃 기록을 찾을 수 없습니다."
+            localized("워크아웃 기록을 찾을 수 없습니다.", "Workout recording not found.")
         }
         return File(dir, "raw.csv").useLines { it.take(25).toList() }
     }
@@ -429,7 +431,7 @@ class SessionStore(
     fun exportFit(id: String): File {
         val dir = File(root, id).canonicalFile
         require(dir.parentFile == root.canonicalFile && dir.isDirectory && File(dir, "strides.csv").isFile) {
-            "기록을 찾을 수 없습니다."
+            localized("기록을 찾을 수 없습니다.", "Recording not found.")
         }
         return SessionFitExporter.export(dir)
     }

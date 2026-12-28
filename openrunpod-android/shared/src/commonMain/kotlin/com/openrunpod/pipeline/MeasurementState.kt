@@ -2,9 +2,11 @@ package com.openrunpod.pipeline
 
 import com.openrunpod.protocol.PodProtocol
 
+enum class MlReadingStatus { Collecting, Ready, Unavailable, InferenceFailed, Interrupted, Stairs }
+
 data class LiveState(
     val n27aMps: Double? = null,
-    val zuptMps: Double? = null, // 정적 분석 (ZUPT 원본)
+    val zuptMps: Double? = null, // Static analysis (raw ZUPT)
     val mlMps: Double? = null,
     val workoutTreadmillMps: Double? = null,
     val mlGradePct: Double? = null,
@@ -20,10 +22,12 @@ data class LiveState(
     val lostPackets: Long = 0,
     val overruns: Long = 0,
     val workoutRawSession: String? = null,
-    val gradeRawPct: Double? = null, // 보정 전 추정 경사 (30초 창)
-    val gradeSePct: Double? = null, // 30초 평균의 표준오차 (표시값이 이 정도는 흔들림)
+    val gradeRawPct: Double? = null, // Uncorrected grade estimate over 30 seconds
+    val gradeSePct: Double? = null, // Standard error of the 30-second mean, indicating expected display variation
     val experimentalGait: String? = null,
     val experimentalGaitSupport: String? = null,
+    val mlStatus: MlReadingStatus = MlReadingStatus.Collecting,
+    val mlCollectedSeconds: Int = 0,
 ) {
     val measuredMps get() = mlMps.takeIf { mlTemporalSeconds == 8 }
 }

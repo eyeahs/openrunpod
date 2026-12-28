@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.intervals.readWorkoutBlockLaps
 import com.openrunpod.shared.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +51,7 @@ private fun readReceipt(file: File): IntervalsUploadReceipt? =
         )
     }.getOrNull()
 
-/** IntervalsGym의 OAuth/state 검증과 활동 업로드를 OpenRunPod 기록 저장소에 연결한다. */
+/** Connect IntervalsGym's OAuth state validation and activity uploads to OpenRunPod session storage. */
 class IntervalsRepository(
     private val sessions: SessionStore,
     private val storage: IntervalsSessionStorage,
@@ -79,7 +81,7 @@ class IntervalsRepository(
             val id = athleteId.trim()
             val key = apiKey.trim()
             require(id.matches(Regex("i[0-9]+")) && key.isNotBlank()) {
-                "Developer Settings의 Athlete ID와 API Key를 입력하세요."
+                localized("Developer Settings의 Athlete ID와 API Key를 입력하세요.", "Enter your Athlete ID and API Key from Developer Settings.")
             }
             val token = remote.authenticateApiKey(id, key)
             synchronized(authLock) {
@@ -92,9 +94,9 @@ class IntervalsRepository(
                 if (mutableConnection.value != IntervalsConnectionState.Connecting) return
                 val message = when (error) {
                     is IntervalsHttpException -> if (error.status == 401 || error.status == 403)
-                        "Intervals.icu API Key를 확인하고 다시 연결하세요." else error.message.orEmpty()
+                        localized("Intervals.icu API Key를 확인하고 다시 연결하세요.", "Check your Intervals.icu API key and reconnect.") else error.message.orEmpty()
                     is IllegalArgumentException -> error.message.orEmpty()
-                    else -> "Intervals.icu 연결에 실패했습니다. 다시 시도하세요."
+                    else -> localized("Intervals.icu 연결에 실패했습니다. 다시 시도하세요.", "Could not connect to Intervals.icu. Try again.")
                 }
                 mutableConnection.value = IntervalsConnectionState.Failed(message)
             }
@@ -103,8 +105,8 @@ class IntervalsRepository(
 
     fun beginAuthorization(): String {
         if (!config.configured) {
-            mutableConnection.value = IntervalsConnectionState.Failed("IntervalsGym OAuth 설정 파일을 확인하세요.")
-            error("OAuth 설정 없음")
+            mutableConnection.value = IntervalsConnectionState.Failed(localized("IntervalsGym OAuth 설정 파일을 확인하세요.", "Check the IntervalsGym OAuth configuration file."))
+            error(localized("OAuth 설정 없음", "Missing OAuth configuration"))
         }
         val state = newState()
         synchronized(authLock) { storage.savePending(PendingIntervalsAuthorization(state, now())) }
@@ -122,7 +124,7 @@ class IntervalsRepository(
 
     fun authorizationFailedToOpen() {
         storage.clearPending()
-        mutableConnection.value = IntervalsConnectionState.Failed("로그인 페이지를 열지 못했습니다.")
+        mutableConnection.value = IntervalsConnectionState.Failed(localized("로그인 페이지를 열지 못했습니다.", "Could not open the sign-in page."))
     }
 
     fun isCallback(url: String): Boolean =
@@ -132,35 +134,35 @@ class IntervalsRepository(
             actual.scheme == expected.scheme && actual.host == expected.host && actual.path.orEmpty() == expected.path.orEmpty()
         }.getOrDefault(false)
 
-    /** 중복 intent는 무시하고, 다른 앱의 state는 소비하지 않는다. 네트워크 처리는 IO 스레드에서 실행한다. */
+    /** Ignore duplicate intents, preserve other apps' state and run network requests on the IO thread. */
     fun completeAuthorization(url: String) {
         if (!supportsOAuth || !isCallback(url)) return
         val params =
             runCatching { queryParams(url) }.getOrElse {
-                mutableConnection.value = IntervalsConnectionState.Failed("로그인 응답 형식이 올바르지 않습니다.")
+                mutableConnection.value = IntervalsConnectionState.Failed(localized("로그인 응답 형식이 올바르지 않습니다.", "Invalid sign-in response."))
                 return
             }
         synchronized(authLock) {
             val pending = storage.loadPending() ?: return
             if (params["state"] != pending.state) {
-                mutableConnection.value = IntervalsConnectionState.Failed("로그인 요청이 일치하지 않습니다. OpenRunPod에서 다시 연결하세요.")
+                mutableConnection.value = IntervalsConnectionState.Failed(localized("로그인 요청이 일치하지 않습니다. OpenRunPod에서 다시 연결하세요.", "Sign-in request mismatch. Reconnect from OpenRunPod."))
                 return
             }
             if (now() - pending.createdAtMs !in 0..AUTH_TIMEOUT_MS) {
                 storage.clearPending()
-                mutableConnection.value = IntervalsConnectionState.Failed("로그인 요청이 만료되었습니다. 다시 연결하세요.")
+                mutableConnection.value = IntervalsConnectionState.Failed(localized("로그인 요청이 만료되었습니다. 다시 연결하세요.", "Sign-in request expired. Reconnect to try again."))
                 return
             }
             storage.clearPending()
             mutableConnection.value = IntervalsConnectionState.Connecting
         }
         if (params["error"] != null || params["code"].isNullOrBlank()) {
-            mutableConnection.value = IntervalsConnectionState.Failed("Intervals.icu 연결이 취소되었거나 인증 코드를 받지 못했습니다.")
+            mutableConnection.value = IntervalsConnectionState.Failed(localized("Intervals.icu 연결이 취소되었거나 인증 코드를 받지 못했습니다.", "Intervals.icu sign-in was canceled or the authorization code was missing."))
             return
         }
         try {
             val token = remote.exchangeCode(config.clientId, config.clientSecret, params.getValue("code"))
-            require(token.accessToken.isNotBlank() && token.canUpload && token.athleteId.isNotBlank()) { "활동 업로드 권한을 허용하고 다시 연결하세요." }
+            require(token.accessToken.isNotBlank() && token.canUpload && token.athleteId.isNotBlank()) { localized("활동 업로드 권한을 허용하고 다시 연결하세요.", "Allow activity uploads and reconnect.") }
             storage.saveToken(token)
             mutableConnection.value = IntervalsConnectionState.Connected(token.athleteId, token.athleteName, token.canReadCalendar)
         } catch (error: Exception) {
@@ -169,7 +171,7 @@ class IntervalsRepository(
                     if (error is IntervalsHttpException || error is IllegalArgumentException) {
                         error.message.orEmpty()
                     } else {
-                        "Intervals.icu 연결에 실패했습니다. 네트워크를 확인하고 다시 시도하세요."
+                        localized("Intervals.icu 연결에 실패했습니다. 네트워크를 확인하고 다시 시도하세요.", "Could not connect to Intervals.icu. Check your network and try again.")
                     },
                 )
         }
@@ -181,8 +183,8 @@ class IntervalsRepository(
     }
 
     fun loadWeek(oldest: String, newest: String): List<IntervalsCalendarEntry> {
-        val token = storage.loadToken() ?: error("Intervals.icu를 먼저 연결하세요.")
-        require(token.canReadCalendar) { "주간 목록을 보려면 캘린더 읽기 권한을 허용하세요." }
+        val token = storage.loadToken() ?: error(localized("Intervals.icu를 먼저 연결하세요.", "Connect to Intervals.icu first."))
+        require(token.canReadCalendar) { localized("주간 목록을 보려면 캘린더 읽기 권한을 허용하세요.", "Allow calendar access to see your weekly workouts.") }
         return authorized(token) { remote.loadWeek(token, oldest, newest) }
     }
 
@@ -193,8 +195,8 @@ class IntervalsRepository(
         workoutId: String,
         sport: String = "Run",
     ): IntervalsUploadReceipt {
-        val token = storage.loadToken() ?: error("Intervals.icu를 먼저 연결하세요.")
-        require(token.athleteId == athleteId) { "운동을 시작한 계정으로 연결하세요." }
+        val token = storage.loadToken() ?: error(localized("Intervals.icu를 먼저 연결하세요.", "Connect to Intervals.icu first."))
+        require(token.athleteId == athleteId) { localized("운동을 시작한 계정으로 연결하세요.", "Connect the account used to start the workout.") }
         IntervalsUploadReceipt.read(dir)?.takeIf { it.athleteId == athleteId }?.let { return it }
         val externalId = "openrunpod-interval-${dir.name}"
         val stairActivity = sport == STAIR_STEPPER
@@ -214,12 +216,12 @@ class IntervalsRepository(
                 }
                 IntervalsUploadReceipt(athleteId, now(), uploaded).also {
                     if (pending != null) {
-                        require(uploaded.isNotEmpty()) { "Intervals.icu에서 업로드한 활동 ID를 받지 못했습니다." }
+                        require(uploaded.isNotEmpty()) { localized("Intervals.icu에서 업로드한 활동 ID를 받지 못했습니다.", "Intervals.icu did not return an uploaded activity ID.") }
                         it.saveReceipt(pending)
                     }
                 }
             }
-            require(receipt.athleteId == athleteId) { "활동을 업로드한 계정으로 연결해 다시 시도하세요." }
+            require(receipt.athleteId == athleteId) { localized("활동을 업로드한 계정으로 연결해 다시 시도하세요.", "Reconnect the account used for the upload and try again.") }
             for (id in receipt.activityIds) {
                 if (stairActivity) remote.setStairStepperType(token, id)
                 else if (laps.isNotEmpty()) remote.setWorkoutBlockLaps(token, id, laps)
@@ -248,7 +250,7 @@ class IntervalsRepository(
         }
 
     fun uploadSession(id: String): IntervalsUploadReceipt {
-        val token = storage.loadToken() ?: error("Intervals.icu를 먼저 연결하세요.")
+        val token = storage.loadToken() ?: error(localized("Intervals.icu를 먼저 연결하세요.", "Connect to Intervals.icu first."))
         val file = sessions.exportFit(id)
         IntervalsUploadReceipt.read(file.parentFile!!)?.takeIf { it.athleteId == token.athleteId }?.let { return it }
         val name =

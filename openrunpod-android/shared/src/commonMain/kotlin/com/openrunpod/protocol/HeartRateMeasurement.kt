@@ -1,6 +1,6 @@
 package com.openrunpod.protocol
 
-/** Bluetooth SIG Heart Rate Measurement (0x2A37). RR interval 단위는 1/1024초다. */
+/** Bluetooth SIG Heart Rate Measurement (0x2A37). RR intervals use units of 1/1024 s. */
 data class HeartRateMeasurement(
     val bpm: Int,
     val sensorContact: Boolean?,

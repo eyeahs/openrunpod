@@ -1,5 +1,6 @@
 package com.openrunpod.intervals
 
+import com.openrunpod.ui.localized
 import com.garmin.fit.Activity
 import com.garmin.fit.ActivityMesg
 import com.garmin.fit.DateTime
@@ -192,5 +193,5 @@ internal fun RecordedIntervalsRun.writeFit(file: File) {
     } finally {
         encoder.close()
     }
-    require(file.inputStream().use { Decode().checkFileIntegrity(it) }) { "FIT 파일을 검증하지 못했습니다." }
+    require(file.inputStream().use { Decode().checkFileIntegrity(it) }) { localized("FIT 파일을 검증하지 못했습니다.", "Unable to verify the FIT file.") }
 }

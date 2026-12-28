@@ -10,7 +10,7 @@ data class MeasurementSettings(
     val displayGrade: Double = 0.0,
     val deckOffsetPct: Double = 0.0,
 ) {
-    /** 트레드밀 표시 0%에서 수평계로 측정한 기본 각도. 저장된 기존 경사율도 역변환한다. */
+    /** Base angle measured at a displayed 0% grade. Convert legacy percentage values back to degrees. */
     val deckAngleDegrees: Double get() = toDegrees(atan(deckOffsetPct / 100.0))
 }
 

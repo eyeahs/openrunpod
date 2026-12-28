@@ -53,7 +53,7 @@ internal fun HeartRateConnectionSection(vm: MainViewModel) {
             pickerOpen = true
             vm.searchHeartRateDevices()
         } else {
-            error = "심박계를 검색하려면 주변 기기 권한을 허용하세요."
+            error = localized("심박계를 검색하려면 주변 기기 권한을 허용하세요.", "Allow nearby device access to scan for heart rate monitors.")
         }
     }
     DisposableEffect(vm) { onDispose { vm.stopHeartRateScan() } }
@@ -65,13 +65,13 @@ internal fun HeartRateConnectionSection(vm: MainViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("심박계", style = MaterialTheme.typography.titleMedium)
+                Text(localized("심박계", "Heart rate monitor"), style = MaterialTheme.typography.titleMedium)
                 Text(
                     when (val current = state) {
-                        HeartRateState.Idle -> "연결 안 됨"
-                        is HeartRateState.Connecting -> "${current.device.name} 연결 중…"
+                        HeartRateState.Idle -> localized("연결 안 됨", "Disconnected")
+                        is HeartRateState.Connecting -> localized("${current.device.name} 연결 중…", "Connecting to ${current.device.name}…")
                         is HeartRateState.Connected -> current.device.name
-                        is HeartRateState.Reconnecting -> "${current.device.name} 재연결 중…"
+                        is HeartRateState.Reconnecting -> localized("${current.device.name} 재연결 중…", "Reconnecting to ${current.device.name}…")
                         is HeartRateState.Failed -> current.message
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -80,16 +80,16 @@ internal fun HeartRateConnectionSection(vm: MainViewModel) {
                 )
             }
             if (state.active) {
-                TextButton(onClick = vm::disconnectHeartRate) { Text("심박계 해제") }
+                TextButton(onClick = vm::disconnectHeartRate) { Text(localized("심박계 해제", "Disconnect")) }
             } else {
                 OutlinedButton(onClick = {
                     error = null
                     requestPermission()
-                }) { Text("심박계 연결") }
+                }) { Text(localized("심박계 연결", "Connect monitor")) }
             }
             TipPopup(
-                title = "심박계 연결",
-                text = "심박계를 착용하고 깨워 주세요. 표준 Bluetooth LE 심박 서비스를 지원하는 기기를 검색합니다.",
+                title = localized("심박계 연결", "Connect a heart rate monitor"),
+                text = localized("심박계를 착용하고 깨워 주세요. 표준 Bluetooth LE 심박 서비스를 지원하는 기기를 검색합니다.", "Wear and wake your monitor. The scan looks for devices with the standard Bluetooth LE heart rate service."),
             )
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -100,7 +100,7 @@ internal fun HeartRateConnectionSection(vm: MainViewModel) {
                 pickerOpen = false
                 vm.stopHeartRateScan()
             },
-            title = { Text("심박계 선택") },
+            title = { Text(localized("심박계 선택", "Select a monitor")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val devices =
@@ -110,9 +110,9 @@ internal fun HeartRateConnectionSection(vm: MainViewModel) {
                             else -> emptyList()
                         }
                     when (val current = scan) {
-                        is HeartRateScanState.Searching -> Text("검색 중…")
+                        is HeartRateScanState.Searching -> Text(localized("검색 중…", "Scanning…"))
                         is HeartRateScanState.Failed -> Text(current.message, color = MaterialTheme.colorScheme.error)
-                        is HeartRateScanState.Finished -> if (devices.isEmpty()) Text("찾은 심박계가 없습니다.")
+                        is HeartRateScanState.Finished -> if (devices.isEmpty()) Text(localized("찾은 심박계가 없습니다.", "No heart rate monitors found."))
                         else -> Unit
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -124,7 +124,7 @@ internal fun HeartRateConnectionSection(vm: MainViewModel) {
                                 vm.stopHeartRateScan()
                                 requestNotifications()
                             } else {
-                                error = "주변 기기 권한을 확인하고 다시 연결하세요."
+                                error = localized("주변 기기 권한을 확인하고 다시 연결하세요.", "Check nearby device permissions and reconnect.")
                             }
                         }) {
                             Column {
@@ -139,13 +139,13 @@ internal fun HeartRateConnectionSection(vm: MainViewModel) {
                 TextButton(onClick = {
                     error = null
                     vm.searchHeartRateDevices()
-                }) { Text("다시 검색") }
+                }) { Text(localized("다시 검색", "Scan again")) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     pickerOpen = false
                     vm.stopHeartRateScan()
-                }) { Text("닫기") }
+                }) { Text(localized("닫기", "Close")) }
             },
         )
     }
@@ -177,13 +177,13 @@ internal fun HeartRateChart(readings: List<HeartRateReading>) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("심박", style = MaterialTheme.typography.titleMedium)
+                Text(localized("심박", "Heart rate"), style = MaterialTheme.typography.titleMedium)
                 Text("$minimum–$maximum bpm", style = MaterialTheme.typography.labelSmall)
             }
             Text(bpm?.let { "$it bpm" } ?: "— bpm", style = MaterialTheme.typography.titleLarge)
             TipPopup(
-                title = "심박 그래프",
-                text = "최근 2분간 수신된 심박수입니다. 세로축은 분당 박동수(bpm)를 나타냅니다.",
+                title = localized("심박 그래프", "Heart rate graph"),
+                text = localized("최근 2분간 수신된 심박수입니다. 세로축은 분당 박동수(bpm)를 나타냅니다.", "Heart rate received over the last 2 minutes. The vertical axis shows beats per minute (bpm)."),
             )
         }
         Canvas(
@@ -192,7 +192,13 @@ internal fun HeartRateChart(readings: List<HeartRateReading>) {
                 .height(108.dp)
                 .background(plot)
                 .clipToBounds()
-                .semantics { contentDescription = "최근 2분 심박 그래프. 현재 ${bpm ?: "수신 없음"} bpm" },
+                .semantics {
+                    contentDescription = if (bpm == null) {
+                        localized("최근 2분 심박 그래프. 수신 없음", "Heart rate over 2 minutes. No current reading.")
+                    } else {
+                        localized("최근 2분 심박 그래프. 현재 $bpm bpm", "Heart rate over 2 minutes. Current rate $bpm bpm")
+                    }
+                },
         ) {
             val padding = 8.dp.toPx()
 
@@ -213,12 +219,12 @@ internal fun HeartRateChart(readings: List<HeartRateReading>) {
             visible.filter { it.bpm != null }.forEach { drawCircle(trace, 2.dp.toPx(), project(it)) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("2분 전", style = MaterialTheme.typography.labelSmall)
-            Text("현재", style = MaterialTheme.typography.labelSmall)
+            Text(localized("2분 전", "2 min ago"), style = MaterialTheme.typography.labelSmall)
+            Text(localized("현재", "Now"), style = MaterialTheme.typography.labelSmall)
         }
         if (bpm == null) {
             Text(
-                if (latest?.sensorContact == false) "심박계 착용 상태를 확인하세요." else "심박 수신 대기 중",
+                if (latest?.sensorContact == false) localized("심박계 착용 상태를 확인하세요.", "Check the fit of your monitor.") else localized("심박 수신 대기 중", "Waiting for heart rate"),
                 style = MaterialTheme.typography.bodySmall,
             )
         }

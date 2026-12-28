@@ -115,7 +115,7 @@ class PodMonitorTest {
 
     @Test
     fun calibratedPodHoldsZeroAndTracksATenCentimetreSlide() {
-        // 실제 정지 상태에서 관측한 자이로 영점과 중력 오프셋이 포함된 샘플이다.
+        // These samples include the gyro bias and gravity offset observed at rest.
         val baseline = listOf(
             shortArrayOf(9, -26, 17, 1, 174, 2085),
             shortArrayOf(8, -23, 16, 2, 179, 2083),
@@ -352,7 +352,7 @@ class PodMonitorTest {
             assertEquals("round trip ${it + 1}", 0.0, currentY(), 0.010)
         }
 
-        // 동일한 영점에서 실제로 한 방향으로만 이동하면 변위가 쌓인다.
+        // With the same zero point, sustained motion in one direction should accumulate displacement.
         repeat(3) {
             feed(1.0, 40)
             feed(0.0, 60)

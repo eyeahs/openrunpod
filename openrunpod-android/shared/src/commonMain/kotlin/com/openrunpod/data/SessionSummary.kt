@@ -1,10 +1,14 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 internal const val MAX_SESSION_NAME_LENGTH = 80
 
-enum class TrainingFoot(val value: String, val label: String) {
-    Left("left", "왼발"),
-    Right("right", "오른발"),
+enum class TrainingFoot(val value: String, private val ko: String, private val en: String) {
+    Left("left", "왼발", "Left"),
+    Right("right", "오른발", "Right");
+
+    val label get() = localized(ko, en)
 }
 
 class SessionSummary(

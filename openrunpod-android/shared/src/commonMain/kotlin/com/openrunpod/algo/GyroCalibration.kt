@@ -1,5 +1,7 @@
 package com.openrunpod.algo
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.platform.formatUs
 import com.openrunpod.platform.toDegrees
 import com.openrunpod.ml.Ridge
@@ -155,18 +157,18 @@ internal object GyroCalibrator {
     fun fit(input: GyroCalibrationInput): Result {
         val rotations = input.rotations
         if (rotations.size < GyroRotationCollector.MIN_ROTATIONS) {
-            return Result(null, "방향을 바꾼 회전을 16개 이상 모으세요.")
+            return Result(null, localized("방향을 바꾼 회전을 16개 이상 모으세요.", "Collect at least 16 rotations in different directions."))
         }
         val train = rotations.filterIndexed { index, _ -> index % 4 != 3 }
         val validation = rotations.filterIndexed { index, _ -> index % 4 == 3 }
         val identity = cal(input.bias, DoubleArray(9))
         val candidate = solve(input.bias, train)
-            ?: return Result(null, "회전 방향이 충분히 다양하지 않습니다. 여러 축으로 비스듬하게도 돌려 보세요.")
+            ?: return Result(null, localized("회전 방향이 충분히 다양하지 않습니다. 여러 축으로 비스듬하게도 돌려 보세요.", "Try rotating diagonally around several axes for more variety."))
         val before = rms(identity, validation)
         val after = rms(candidate, validation)
-        val report = formatUs("검증 회전의 중력 방향 오차 %.2f° → %.2f°", before, after)
+        val report = formatUs(localized("검증 회전의 중력 방향 오차 %.2f° → %.2f°", "Gravity direction error on validation rotations %.2f° → %.2f°"), before, after)
         if (after > 2.0 || after > before + 0.05) {
-            return Result(null, "$report. 검증 오차가 2° 이내이고 보정 후 오차가 커지지 않아야 저장할 수 있습니다.")
+            return Result(null, localized("$report. 검증 오차가 2° 이내이고 보정 후 오차가 커지지 않아야 저장할 수 있습니다.", "$report. To save, the error must be within 2° and no higher than before calibration."))
         }
         return Result(
             solve(input.bias, rotations) ?: candidate,

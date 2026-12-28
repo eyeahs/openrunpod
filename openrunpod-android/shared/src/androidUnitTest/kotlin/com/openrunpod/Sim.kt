@@ -12,10 +12,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 합성 트레드밀 달리기.
- * 발: 정지(접지) → 사인 프로파일로 L만큼 전진 + 들어올림 + pitch 회전, 센서는 임의 각도로 장착.
- * 경사가 있으면 전진 방향이 벨트면을 따라 위로 기울어진다.
- * accBias/accScale은 센서 좌표계 가속도계 오차 (실제 MEMS의 영점·감도 오차).
+ * Synthetic treadmill running.
+ * The foot rests during stance, then advances by L with sinusoidal lift and pitch. Sensor orientation is arbitrary.
+ * On an incline, forward motion follows the belt plane uphill.
+ * accBias and accScale model MEMS offset and sensitivity errors in sensor coordinates.
  */
 object Sim {
     const val G = 9.80665
@@ -34,11 +34,11 @@ object Sim {
         val accScale: Vec3 = Vec3(1.0, 1.0, 1.0),
         val mountAngle: Double = 0.7,
         val startIndex: Long = 0,
-        val stanceSec: Double = 0.15, // 달리기 ~0.15, 걷기 ~0.5
+        val stanceSec: Double = 0.15, // About 0.15 for running and 0.5 for walking
         /**
-         * 걸음 주기의 걸음 간 흔들림 (표준편차 비율). 실제 보행은 1~3%.
-         * 0이면 주기가 샘플 간격의 정수배일 때(예: 120 spm @833 Hz) 가속도 불연속이 매번 같은 샘플 위상에
-         * 걸려 경사가 0.9% 틀어지는 인공물이 생긴다.
+         * Relative standard deviation of stride duration, typically 1–3% in real gait.
+         * With zero jitter and an integer number of samples per stride (e.g. 120 spm at 833 Hz),
+         * acceleration discontinuities repeat at the same sampling phase, producing a 0.9 percentage point grade artifact.
          */
         val strideJitter: Double = 0.015,
     )
@@ -106,7 +106,7 @@ object Sim {
         gradePct: Double = 0.0,
     ) = strides(Cfg(speedMps, seconds = seconds, seed = seed, gradePct = gradePct))
 
-    /** 책상 위에 놓인 정지 자세: 위를 향한 방향 up(센서 좌표)으로 중력이 보임 */
+    /** Stationary pose on a desk. The accelerometer reads 1 g along up in sensor coordinates. */
     fun staticSamples(
         up: Vec3,
         seconds: Double,

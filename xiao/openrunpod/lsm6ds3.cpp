@@ -7,7 +7,7 @@ const uint8_t ADDR = 0x6A;
 const uint32_t I2C_CLOCK_HZ = 400000;
 const uint32_t I2C_TIMEOUT_US = 5000;
 
-// 레지스터 (LSM6DS3TR-C 데이터시트)
+// Registers from the LSM6DS3TR-C datasheet
 const uint8_t FIFO_CTRL1 = 0x06;
 const uint8_t FIFO_CTRL2 = 0x07;
 const uint8_t FIFO_CTRL3 = 0x08;
@@ -42,19 +42,19 @@ const uint8_t LATCHED_SLOPE_INTERRUPT = 0x81;
 const uint8_t INT1_WAKE_UP = 0x20;
 // CTRL2_G: ODR 833 Hz (0111) | ±2000 °/s (11) → 70 m°/s/LSB
 const uint8_t G_833HZ_2000DPS = 0x7C;
-// CTRL3_C: BDU(읽는 동안 값 고정) | IF_INC(연속 읽기 시 주소 자동 증가)
+// CTRL3_C: BDU holds values during reads. IF_INC increments addresses during sequential reads.
 const uint8_t CTRL3_BDU_IFINC = 0x44;
 const uint8_t CTRL3_SW_RESET = 0x01;
-// FIFO_CTRL3: 자이로·가속도 모두 솎아내기 없이 FIFO에 저장. 저장 순서는 자이로 XYZ, 가속도 XYZ
+// FIFO_CTRL3 stores both sensors without decimation, gyro XYZ followed by accelerometer XYZ.
 const uint8_t FIFO_GYRO_XL_NO_DECIMATION = 0x09;
-// FIFO_CTRL5: FIFO ODR 833 Hz (0111) | 모드
-const uint8_t FIFO_BYPASS = 0x00;           // FIFO 끔 + 내용 비움
-const uint8_t FIFO_CONTINUOUS_833HZ = 0x3E; // 가득 차면 오래된 것부터 덮어씀
+// FIFO_CTRL5 combines the 833 Hz FIFO ODR (0111) with the mode bits.
+const uint8_t FIFO_BYPASS = 0x00;           // Disable and clear the FIFO.
+const uint8_t FIFO_CONTINUOUS_833HZ = 0x3E; // Overwrite the oldest entries when full.
 }  // namespace
 
 bool Lsm6ds3::begin() {
-  // IMU 전원은 P1.08에서 직접 공급한다. 표준 구동(0.5 mA 보장)으로는 부족해서 고출력 구동으로 설정
-  // (Seeed_Arduino_LSM6DS3 라이브러리와 같은 설정).
+  // P1.08 supplies the IMU directly. Standard drive guarantees only 0.5 mA, so use high drive
+  // as in the Seeed_Arduino_LSM6DS3 library.
   pinMode(PIN_LSM6DS3TR_C_POWER, OUTPUT);
   NRF_P1->PIN_CNF[8] = ((uint32_t)NRF_GPIO_PIN_DIR_OUTPUT << GPIO_PIN_CNF_DIR_Pos) |
                        ((uint32_t)NRF_GPIO_PIN_INPUT_DISCONNECT << GPIO_PIN_CNF_INPUT_Pos) |
@@ -62,7 +62,7 @@ bool Lsm6ds3::begin() {
                        ((uint32_t)NRF_GPIO_PIN_H0H1 << GPIO_PIN_CNF_DRIVE_Pos) |
                        ((uint32_t)NRF_GPIO_PIN_NOSENSE << GPIO_PIN_CNF_SENSE_Pos);
   digitalWrite(PIN_LSM6DS3TR_C_POWER, HIGH);
-  delay(50);  // 전원 안정 + 센서 부팅 (데이터시트 15 ms)
+  delay(50);  // Allow power to settle and the sensor to boot (15 ms per datasheet).
 
   Wire1.begin();
   Wire1.setClock(I2C_CLOCK_HZ);
@@ -83,9 +83,9 @@ bool Lsm6ds3::start() {
   bool ok = write8(FIFO_CTRL5, FIFO_BYPASS);
   ok &= write8(CTRL1_XL, XL_833HZ_16G);
   ok &= write8(CTRL2_G, G_833HZ_2000DPS);
-  // 자이로는 켠 직후 값이 안정되지 않는다 (기동 70 ms + 버릴 샘플). FIFO를 켜기 전에 기다린다
+  // Wait for gyro startup (70 ms) and discard early samples before enabling the FIFO.
   delay(200);
-  ok &= write8(FIFO_CTRL1, 0x00);  // 워터마크는 쓰지 않음 (폴링)
+  ok &= write8(FIFO_CTRL1, 0x00);  // Poll the FIFO without a watermark.
   ok &= write8(FIFO_CTRL2, 0x00);
   ok &= write8(FIFO_CTRL3, FIFO_GYRO_XL_NO_DECIMATION);
   ok &= write8(FIFO_CTRL4, 0x00);
@@ -94,11 +94,11 @@ bool Lsm6ds3::start() {
     switch (checkBurstRead()) {
       case BURST_OK:
         break;
-      case BURST_UNSUPPORTED:  // 묶음 읽기가 안 맞는 센서: 워드 단위로 바꾸고 계속
+      case BURST_UNSUPPORTED:  // Fall back to word reads if the sensor cannot handle burst reads.
         burst_ = false;
         ok = resetFifo();
         break;
-      case BURST_IO_ERROR:     // 통신 문제나 샘플이 안 나오는 문제는 읽기 방식과 무관 → 시작 실패로 알림
+      case BURST_IO_ERROR:     // Report startup failure on communication errors or missing samples regardless of read mode.
         ok = false;
         break;
     }
@@ -106,32 +106,32 @@ bool Lsm6ds3::start() {
   return ok;
 }
 
-// 묶음 읽기가 이 센서에서 실제로 동작하는지 확인한다.
-// 샘플 2개(12워드)를 한 번에 읽은 뒤 FIFO가 정확히 샘플 경계에 있어야 한다.
-// 주소 되감기가 안 되면 첫 워드만 빠지고 나머지는 다른 레지스터 값이 읽혀서 패턴이 어긋난다.
+// Probe burst read support on the actual sensor.
+// Reading two samples (12 words) in one transfer should leave the FIFO on a sample boundary.
+// Without address wrap, only the first word comes from the FIFO. Other registers throw off alignment.
 Lsm6ds3::BurstCheck Lsm6ds3::checkBurstRead() {
   FifoStatus st;
   st.words = 0;
   st.pattern = 0;
-  for (int i = 0; i < 20; i++) {  // 샘플이 4개 쌓일 때까지 (약 5 ms)
+  for (int i = 0; i < 20; i++) {  // Wait for four samples (about 5 ms).
     delay(5);
     if (!readStatus(st)) return BURST_IO_ERROR;
     if (st.words >= 4 * 6) break;
   }
-  if (st.words < 4 * 6) return BURST_IO_ERROR;  // 센서가 샘플을 만들지 않음
-  if (st.pattern != 0) return BURST_IO_ERROR;   // 아직 아무것도 읽지 않았는데 어긋나 있음: 설정 문제
+  if (st.words < 4 * 6) return BURST_IO_ERROR;  // The sensor is producing no samples.
+  if (st.pattern != 0) return BURST_IO_ERROR;   // Misalignment before the first read indicates a configuration problem.
   int16_t tmp[2 * 6];
   if (!readSets(tmp, 2)) return BURST_IO_ERROR;
   FifoStatus after;
   if (!readStatus(after)) return BURST_IO_ERROR;
-  // 그 사이 새 샘플이 들어왔을 수 있으므로 "샘플 단위로 줄었는지"를 본다
+  // New samples may have arrived. Check alignment by counting whole samples.
   const int diff = (int)after.words - ((int)st.words - 12);
   return (after.pattern == 0 && diff >= 0 && diff % 6 == 0) ? BURST_OK : BURST_UNSUPPORTED;
 }
 
 bool Lsm6ds3::stop() {
   bool ok = write8(FIFO_CTRL5, FIFO_BYPASS);
-  ok &= write8(CTRL1_XL, 0x00);  // 전원 차단 모드
+  ok &= write8(CTRL1_XL, 0x00);  // Power-down mode
   ok &= write8(CTRL2_G, 0x00);
   return ok;
 }
@@ -157,7 +157,7 @@ void Lsm6ds3::disarmMotionWake() {
 }
 
 bool Lsm6ds3::resetFifo() {
-  // BYPASS로 바꾸면 FIFO가 비워진다
+  // Switching to BYPASS clears the FIFO.
   return write8(FIFO_CTRL5, FIFO_BYPASS) && write8(FIFO_CTRL5, FIFO_CONTINUOUS_833HZ);
 }
 
@@ -171,7 +171,7 @@ bool Lsm6ds3::writeAccelOffset(const int8_t offset[3], bool running) {
   for (uint8_t axis = 0; axis < 3; ++axis) {
     if (verified[axis] != static_cast<uint8_t>(offset[axis])) return false;
   }
-  delay(30);  // 새 오프셋이 적용된 샘플만 FIFO에 담는다.
+  delay(30);  // Keep only samples collected with the new offsets.
   return !running || write8(FIFO_CTRL5, FIFO_CONTINUOUS_833HZ);
 }
 
@@ -261,7 +261,7 @@ bool Lsm6ds3::calibrateAccelOffset(const int8_t* requested, bool diagnostics) {
       if (requested) target[axis] = static_cast<int16_t>(before[axis] + step * ACCEL_COUNTS_PER_OFFSET);
     }
 
-    // 문서의 축별 부호 설명에 의존하지 않고 실제 FIFO에서 오프셋의 부호와 크기를 확인한다.
+    // Verify the sign and magnitude of each offset against actual FIFO readings.
     phase = "probe";
     const int8_t probe[3] = {32, 32, 32};
     if (!writeAccelOffset(probe) || !averageStationaryFifo(probed, 32, diagnostics)) return false;
@@ -308,7 +308,7 @@ bool Lsm6ds3::readSets(int16_t* dst, uint16_t nSets) {
   if (nSets == 0 || nSets > MAX_SETS_PER_READ) return false;
   const uint16_t nWords = (uint16_t)(nSets * 6);
   if (burst_) {
-    // FIFO_DATA_OUT_L/H(0x3E, 0x3F)를 연속으로 읽으면 주소가 0x3F → 0x3E로 되감겨 워드가 차례로 나온다
+    // Sequential FIFO_DATA_OUT_L/H reads wrap from 0x3F to 0x3E to deliver successive words.
     uint8_t b[MAX_SETS_PER_READ * 12];
     if (!read(FIFO_DATA_OUT_L, b, (uint8_t)(nWords * 2))) return false;
     for (uint16_t i = 0; i < nWords; i++) dst[i] = (int16_t)(b[2 * i] | (b[2 * i + 1] << 8));
@@ -338,9 +338,9 @@ bool Lsm6ds3::write8(uint8_t reg, uint8_t value) {
 }
 
 bool Lsm6ds3::read(uint8_t reg, uint8_t* dst, uint8_t n) {
-  // Wire1은 XIAO 내부 IMU 전용 TWIM1을 초기화한다. 코어의 requestFrom은
-  // LASTRX 뒤에 소프트웨어로 STOP을 보내므로 BLE가 끼어들면 FIFO를 더 읽을 수 있다.
-  // 레지스터 주소 전송, repeated START, 마지막 바이트의 NACK/STOP을 하드웨어로 이어 붙인다.
+  // Wire1 initializes TWIM1 for the XIAO's internal IMU. The core's requestFrom issues a software
+  // STOP after LASTRX, so a BLE interrupt can cause extra FIFO reads.
+  // Chain the register address, repeated START and final byte NACK/STOP in hardware.
   NRF_TWIM_Type& bus = *NRF_TWIM1;
   bus.ADDRESS = ADDR;
   bus.TXD.PTR = reinterpret_cast<uintptr_t>(&reg);
@@ -370,7 +370,7 @@ bool Lsm6ds3::read(uint8_t reg, uint8_t* dst, uint8_t n) {
     }
   }
 
-  // 레지스터 쓰기에 계속 쓰는 Wire1이 이 전송의 이벤트를 보지 않도록 정리한다.
+  // Clear transfer events before Wire1 resumes register writes.
   bus.EVENTS_STOPPED = 0;
   bus.EVENTS_ERROR = 0;
   bus.EVENTS_TXSTARTED = 0;

@@ -1,5 +1,6 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.ui.localized
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +38,7 @@ internal fun RunningWarmupPanel(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Warmup 중",
+                text = localized("Warmup 중", "Warming up"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -50,7 +51,7 @@ internal fun RunningWarmupPanel(
                 maxFontSize = 102f
             )
             Text(
-                text = "준비가 끝나면 첫 번째 Block을 시작하세요.",
+                text = localized("준비가 끝나면 첫 번째 Block을 시작하세요.", "Start the first block when ready."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
@@ -78,19 +79,19 @@ internal fun RunningFinishedPanel(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Running Workout 완료",
+                text = localized("Running Workout 완료", "Run complete"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
-                text = "총 ${if (totalSeconds < 60) formatClock(totalSeconds) else formatDuration(totalSeconds)}",
+                text = localized("총 ${if (totalSeconds < 60) formatClock(totalSeconds) else formatDuration(totalSeconds)}", "Total ${if (totalSeconds < 60) formatClock(totalSeconds) else formatDuration(totalSeconds)}"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             when {
                 isUploading -> Text(
-                    text = "Intervals.icu에 기록 업로드 중...",
+                    text = localized("Intervals.icu에 기록 업로드 중...", "Uploading to Intervals.icu…"),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
@@ -105,7 +106,7 @@ internal fun RunningFinishedPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                         ) {
-                            Text("업로드 다시 시도")
+                            Text(localized("업로드 다시 시도", "Retry upload"))
                         }
                     }
                 }
@@ -119,7 +120,7 @@ internal fun RunningFinishedPanel(
 ,
                 shape = RoundedCornerShape(18.dp)
             ) {
-                Text("닫기")
+                Text(localized("닫기", "Close"))
             }
         }
     }

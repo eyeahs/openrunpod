@@ -1,5 +1,7 @@
 package com.openrunpod.service
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.pipeline.LiveState
 import java.util.Locale
 
@@ -9,7 +11,7 @@ internal data class SessionNotificationContent(
     val details: String,
 )
 
-/** 알림의 접힌 보기와 펼친 보기에서 같은 측정값을 사용한다. */
+/** Use the same readings in the collapsed and expanded notification. */
 internal fun sessionNotificationContent(
     connected: Boolean,
     status: String,
@@ -24,18 +26,18 @@ internal fun sessionNotificationContent(
 
     val ready = live.mlTemporalSeconds == 8
     val primary = speed(live.mlMps.takeIf { ready })
-    val grade = "경사 ${number(live.mlGradePct.takeIf { ready }, "%.1f")}%"
+    val grade = localized("경사", "Grade") + " ${number(live.mlGradePct.takeIf { ready }, "%.1f")}%"
     val cadence = "${number(live.cadenceSpm, "%.0f")} spm"
     val activity =
         when {
-            live.workoutRawSession != null -> "기록 중"
-            else -> "기록 안 함"
+            live.workoutRawSession != null -> localized("기록 중", "Recording")
+            else -> localized("기록 안 함", "Idle")
         }
     val details =
         buildList {
             add("$activity · $status")
-            add("$grade · 케이던스 $cadence")
-            add("걸음 ${live.strides} · 패킷 유실 ${live.lostPackets}")
+            add(localized("$grade · 케이던스 $cadence", "$grade · Cadence $cadence"))
+            add(localized("걸음 ${live.strides} · 패킷 유실 ${live.lostPackets}", "Steps ${live.strides} · Lost packets ${live.lostPackets}"))
         }.joinToString("\n")
     return SessionNotificationContent("OpenRunPod · $primary", "$grade · $cadence · $activity", details)
 }

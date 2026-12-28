@@ -51,7 +51,7 @@ internal fun RunPodScreen(vm: MainViewModel) {
     ) {
         PodConnectionSection(vm, pod)
         live.unsupportedOdrHz?.let {
-            Text(formatUs("지원하지 않는 풋팟 ODR %.1f Hz · 800Hz대 펌웨어를 사용하세요.", it), color = MaterialTheme.colorScheme.error)
+            Text(formatUs(localized("지원하지 않는 풋팟 ODR %.1f Hz · 800Hz대 펌웨어를 사용하세요.", "Unsupported pod ODR %.1f Hz · Use 800 Hz firmware."), it), color = MaterialTheme.colorScheme.error)
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -61,8 +61,8 @@ internal fun RunPodScreen(vm: MainViewModel) {
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("트레드밀 기본 경사", style = MaterialTheme.typography.titleMedium)
-                Text("트레드밀을 0%로 맞추고 수평계로 잰 벨트 각도를 입력하세요. 앞쪽이 높으면 양수입니다.")
+                Text(localized("트레드밀 기본 경사", "Treadmill base grade"), style = MaterialTheme.typography.titleMedium)
+                Text(localized("트레드밀을 0%로 맞추고 수평계로 잰 벨트 각도를 입력하세요. 앞쪽이 높으면 양수입니다.", "Set the treadmill to 0% and measure the belt angle with the level. Use a positive angle if the front is higher."))
                 TreadmillDeckAngleInput(vm, enabled = !training.busy && !runningProgram && live.workoutRawSession == null)
             }
         }
@@ -80,7 +80,7 @@ private fun TreadmillDeckAngleInput(vm: MainViewModel, enabled: Boolean) {
         OutlinedTextField(
             value = deckText,
             onValueChange = { deckText = it },
-            label = { Text("기본 벨트 각도 (°)") },
+            label = { Text(localized("기본 벨트 각도 (°)", "Base belt angle (°)")) },
             singleLine = true,
             enabled = enabled,
             isError = deck == null,
@@ -89,7 +89,7 @@ private fun TreadmillDeckAngleInput(vm: MainViewModel, enabled: Boolean) {
             modifier = Modifier.weight(1f),
         )
         OutlinedButton(enabled = deck != null && deckText != savedDeck && enabled,
-            onClick = { deck?.let(vm::setDeckAngleDegrees) }) { Text("저장") }
+            onClick = { deck?.let(vm::setDeckAngleDegrees) }) { Text(localized("저장", "Save")) }
     }
 }
 
@@ -99,43 +99,43 @@ private fun PodConnectionSection(vm: MainViewModel, pod: PodConnectionStatus) {
     val connectBle = rememberPodConnectAction(vm)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("포드 연결", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(localized("포드 연결", "Pod connection"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Text(
-                if (pod.isBle) "BLE · ${pod.text}" else "BLE · 연결 안 됨",
+                if (pod.isBle) "BLE · ${pod.text}" else localized("BLE · 연결 안 됨", "BLE · Disconnected"),
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (!pod.isBle) Text(pod.text, style = MaterialTheme.typography.bodyMedium)
             if (pod.isBle && pod.connected) {
                 val rate = pod.bleSamplesPerSecond
                 Text(
-                    if (rate == null) "BLE 수신율 측정 중…" else
-                        "BLE 수신 ${rate.roundToInt()} Hz · 833 Hz 기준 ${(rate * 100 / 833).roundToInt()}%",
+                    if (rate == null) localized("BLE 수신율 측정 중…", "Measuring BLE rate…") else
+                        localized("BLE 수신 ${rate.roundToInt()} Hz · 833 Hz 기준 ${(rate * 100 / 833).roundToInt()}%", "BLE ${rate.roundToInt()} Hz · ${(rate * 100 / 833).roundToInt()}% of 833 Hz"),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
             pod.battery?.let { battery ->
                 val level = when {
-                    battery.percent == null -> "잔량 확인 전"
-                    battery.usbPowered -> "최근 측정 약 ${battery.percent}%"
-                    else -> "약 ${battery.percent}%"
+                    battery.percent == null -> localized("잔량 확인 전", "Unknown")
+                    battery.usbPowered -> localized("최근 측정 약 ${battery.percent}%", "Last reading ~${battery.percent}%")
+                    else -> localized("약 ${battery.percent}%", "~${battery.percent}%")
                 }
                 val power = when {
-                    battery.charging -> "충전 중"
-                    battery.usbPowered -> "USB 전원 · 충전 안 함"
-                    else -> "배터리로 동작 중"
+                    battery.charging -> localized("충전 중", "Charging")
+                    battery.usbPowered -> localized("USB 전원 · 충전 안 함", "USB power · Idle")
+                    else -> localized("배터리로 동작 중", "On battery")
                 }
-                Text("배터리 $level · $power", style = MaterialTheme.typography.bodyMedium)
+                Text(localized("배터리 $level · $power", "Battery $level · $power"), style = MaterialTheme.typography.bodyMedium)
             }
             if (pod.active) {
-                OutlinedButton(onClick = vm::disconnect) { Text("포드 해제") }
+                OutlinedButton(onClick = vm::disconnect) { Text(localized("포드 해제", "Disconnect")) }
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = connectBle) { Text("BLE로 포드 연결") }
-                    OutlinedButton(onClick = vm::connectUsb) { Text("USB로 포드 연결") }
+                    Button(onClick = connectBle) { Text(localized("BLE로 포드 연결", "Connect via BLE")) }
+                    OutlinedButton(onClick = vm::connectUsb) { Text(localized("USB로 포드 연결", "Connect via USB")) }
                 }
             }
             if (!pod.connected) {
-                Text("포드를 연결하면 실시간 학습과 측정을 사용할 수 있습니다.", style = MaterialTheme.typography.bodySmall)
+                Text(localized("포드를 연결하면 실시간 학습과 측정을 사용할 수 있습니다.", "Connect the pod for live training and measurements."), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -146,11 +146,11 @@ private fun RawImuSection(vm: MainViewModel, connected: Boolean) {
     val samples by vm.rawImuSamples.collectAsStateWithLifecycle()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("포드 Raw 값", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(localized("포드 Raw 값", "Raw pod data"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             if (!connected || samples.isEmpty()) {
-                Text(if (connected) "6축 데이터 수신 대기 중…" else "포드를 연결하면 6축 값이 표시됩니다.")
+                Text(if (connected) localized("6축 데이터 수신 대기 중…", "Waiting for 6-axis data…") else localized("포드를 연결하면 6축 값이 표시됩니다.", "Connect the pod to see 6-axis data."))
             } else {
-                Text("수신 센서 카운트 (LSB)", style = MaterialTheme.typography.bodySmall)
+                Text(localized("수신 센서 카운트 (LSB)", "Sensor counts (LSB)"), style = MaterialTheme.typography.bodySmall)
                 val data = remember(samples) { formatRawImuSamples(samples) }
                 Text(
                     data,

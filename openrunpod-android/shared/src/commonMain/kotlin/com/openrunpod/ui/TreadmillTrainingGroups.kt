@@ -37,7 +37,7 @@ internal fun treadmillTrainingGroups(records: List<SessionSummary>): List<Treadm
         val first = ordered.firstOrNull() ?: requireNotNull(program)
         TreadmillTrainingGroup(
             key,
-            if (key.startsWith("session:")) trainingListTitle(first) ?: first.name else "트레드밀 학습",
+            if (key.startsWith("session:")) trainingListTitle(first) ?: first.displayName() else localized("트레드밀 학습", "Treadmill training"),
             program?.startedAtMs ?: first.startedAtMs,
             ordered,
             program,

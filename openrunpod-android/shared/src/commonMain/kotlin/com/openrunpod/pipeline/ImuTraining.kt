@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.algo.AccelCalibration
 import com.openrunpod.algo.AccelCalibrator
 import com.openrunpod.algo.GyroCalibration
@@ -123,7 +125,7 @@ internal class ImuTraining(
             try {
                 finishExercise(selected)
             } catch (_: ImuTrainingStorageException) {
-                cancel("현재 학습 구간을 저장하지 못했습니다.")
+                cancel(localized("현재 학습 구간을 저장하지 못했습니다.", "Could not save the current training segment."))
             }
         }
     }
@@ -176,7 +178,7 @@ internal class ImuTraining(
         archive = null
         captureWindow.reset()
         examples.clear()
-        message = if (closing.isFailure) "원시 기록을 마감하지 못했습니다." else reason
+        message = if (closing.isFailure) localized("원시 기록을 마감하지 못했습니다.", "Could not finalize the raw recording.") else reason
     }
 
     fun interrupt(disconnected: Boolean = false) {
@@ -209,7 +211,7 @@ internal class ImuTraining(
         gyroBias = bias
         saveExamples(RawSpeedCase.stationary)
         savedRestCaptures++
-        cancel("10초 정지 데이터를 저장했습니다.")
+        cancel(localized("10초 정지 데이터를 저장했습니다.", "Saved 10 seconds of stationary data."))
     }
 
     fun push(
@@ -254,7 +256,7 @@ internal class ImuTraining(
                     if (!timedCase && examples.size >= RAW_WINDOWS_PER_CASE) finishExercise(selected)
                 }
             } catch (_: ImuTrainingStorageException) {
-                cancel("원시 기록을 저장하지 못해 학습을 중단했습니다.")
+                cancel(localized("원시 기록을 저장하지 못해 학습을 중단했습니다.", "Training stopped because the raw recording could not be saved."))
             }
         }
 
@@ -269,20 +271,20 @@ internal class ImuTraining(
             else -> SUFFICIENT_TRAINING_WINDOWS
         }
         if (examples.size < minimum) {
-            cancel("운동 신호를 충분히 받지 못했습니다. 같은 조건으로 다시 시도하세요.")
+            cancel(localized("운동 신호를 충분히 받지 못했습니다. 같은 조건으로 다시 시도하세요.", "Insufficient motion data. Try again at the same settings."))
             return
         }
         val sessionId = archive?.close(publish = true)
         archive = null
         if (purpose == TreadmillCapture.Validation) {
             if (sessionId != null) savedExercises++
-            cancel(if (sessionId == null) "검증 기록을 저장하지 못했습니다." else "${selected.title} 검증 기록을 저장했습니다.")
+            cancel(if (sessionId == null) localized("검증 기록을 저장하지 못했습니다.", "Could not save the validation recording.") else localized("${selected.title} 검증 기록을 저장했습니다.", "Saved validation recording for ${selected.title}."))
             sessionId?.let(onValidationSaved)
             return
         }
         if (!timedCase || examples.size >= MIN_RAW_WINDOWS_PER_CASE) saveExamples(selected)
         if (sessionId != null) savedExercises++
-        cancel("${selected.title} 기록을 저장했습니다.")
+        cancel(localized("${selected.title} 기록을 저장했습니다.", "Saved ${selected.title}."))
         sessionId?.let(onExerciseSaved)
     }
 
@@ -297,13 +299,13 @@ internal class ImuTraining(
     }
 
     fun state(now: Long): ImuTrainingState {
-        if (learningRest && now >= deadline) cancel("10초 연속 정지 상태를 확인하지 못했습니다. 다시 시도하세요.")
+        if (learningRest && now >= deadline) cancel(localized("10초 연속 정지 상태를 확인하지 못했습니다. 다시 시도하세요.", "Could not detect 10 continuous seconds at rest. Try again."))
         // Give queued packets time to deliver their last samples before closing the scheduled minute.
         case?.takeIf { now >= deadline + 250L }?.let { selected ->
             try {
                 finishExercise(selected)
             } catch (_: ImuTrainingStorageException) {
-                cancel("원시 기록을 저장하지 못해 학습을 중단했습니다.")
+                cancel(localized("원시 기록을 저장하지 못해 학습을 중단했습니다.", "Training stopped because the raw recording could not be saved."))
             }
         }
         val preparing = case != null && now < captureAt

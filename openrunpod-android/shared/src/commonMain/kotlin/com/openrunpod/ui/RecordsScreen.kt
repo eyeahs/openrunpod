@@ -66,7 +66,7 @@ internal fun RecordsScreen(
     var deleteTarget by remember { mutableStateOf<SessionSummary?>(null) }
     var replayTarget by remember { mutableStateOf<SessionSummary?>(null) }
 
-    // 기록을 종료하거나 이 탭으로 돌아오면 디스크에 저장된 최신 목록을 읽는다.
+    // Reload the list from disk when recording ends or the user returns to this tab.
     LaunchedEffect(live.workoutRawSession, imuTraining.activeCase, programRunning) {
         vm.refreshSessions()
     }
@@ -78,53 +78,60 @@ internal fun RecordsScreen(
             (intervals as? IntervalsConnectionState.Connected)?.athleteId?.let {
                 it == session.intervalsUpload?.athleteId
             } == true
-        val trainingTitle = if (session.isTreadmillProgramActivity) "전체 운동 기록 · ${session.name}" else trainingListTitle(session)
+        val trainingTitle = if (session.isTreadmillProgramActivity) localized("전체 운동 기록 · ${session.displayName()}", "Full workout · ${session.displayName()}") else trainingListTitle(session)
         Card(
             onClick = { replayTarget = session },
             modifier = Modifier.fillMaxWidth(),
             enabled = if (isMlTraining) operation !is SessionOperation.Retraining else !busy && !recording,
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(trainingTitle ?: session.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(trainingTitle ?: session.displayName(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (session.name != session.id) Text(session.id, style = MaterialTheme.typography.bodySmall)
                 if (!isMlTraining || session.isTreadmillProgramActivity) {
-                    val start = session.startedAtMs?.let(::formatSessionStart) ?: "시각 정보 없음"
-                    val duration = if (recording) "기록 중"
-                        else session.durationMs?.let(::sessionDuration) ?: "시간 정보 없음"
-                    Text("시작 $start · 총 수행 시간 $duration", style = MaterialTheme.typography.bodySmall)
+                    val start = session.startedAtMs?.let(::formatSessionStart) ?: localized("시각 정보 없음", "Start unknown")
+                    val duration = if (recording) localized("기록 중", "Recording")
+                        else session.durationMs?.let(::sessionDuration) ?: localized("시간 정보 없음", "Duration unknown")
+                    Text(localized("시작 $start · 총 수행 시간 $duration", "Start $start · Duration $duration"), style = MaterialTheme.typography.bodySmall)
                 }
-                if (session.validationOnly) Text("검증 전용", style = MaterialTheme.typography.bodySmall)
+                if (session.validationOnly) Text(localized("검증 전용", "Validation only"), style = MaterialTheme.typography.bodySmall)
                 GradeCaptureRole.entries.firstOrNull { it.key == session.gradeCaptureRole }?.let {
                     Text(it.title, style = MaterialTheme.typography.bodySmall)
                 }
-                session.trainingGait?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                session.trainingFoot?.let { Text("장착 발 ${it.label}", style = MaterialTheme.typography.bodySmall) }
-                if (recording) Text("기록 중", color = MaterialTheme.colorScheme.primary)
-                if (!isMlTraining || session.strides > 0) Text("걸음 ${session.strides} · 라벨 ${session.labeled}")
+                session.trainingGait?.let { gait ->
+                    val label = when (gait) {
+                        "걷기" -> localized(gait, "Walking")
+                        "달리기" -> localized(gait, "Running")
+                        else -> gait
+                    }
+                    Text(label, style = MaterialTheme.typography.bodySmall)
+                }
+                session.trainingFoot?.let { Text(localized("장착 발 ${it.label}", "Pod foot ${it.label}"), style = MaterialTheme.typography.bodySmall) }
+                if (recording) Text(localized("기록 중", "Recording"), color = MaterialTheme.colorScheme.primary)
+                if (!isMlTraining || session.strides > 0) Text(localized("걸음 ${session.strides} · 라벨 ${session.labeled}", "Steps ${session.strides} · Labels ${session.labeled}"))
                 if (session.labelsKmh.isNotEmpty()) {
-                    Text("속도 ${session.labelsKmh.joinToString { formatUs("%.1f", it) }} km/h")
+                    Text(localized("속도", "Speed") + " " + session.labelsKmh.joinToString { formatUs("%.1f", it) } + " km/h")
                 }
                 if (trainingTitle == null && session.gradesPct.isNotEmpty()) {
-                    Text("경사 ${session.gradesPct.joinToString { formatUs("%.1f", it) }}%")
+                    Text(localized("경사", "Grade") + " " + session.gradesPct.joinToString { formatUs("%.1f", it) } + "%")
                 }
-                if (session.replayed) Text("현재 알고리즘으로 재처리됨", style = MaterialTheme.typography.bodySmall)
+                if (session.replayed) Text(localized("현재 알고리즘으로 재처리됨", "Reprocessed with the current algorithm"), style = MaterialTheme.typography.bodySmall)
                 if (uploaded) {
-                    Text("Intervals.icu 업로드 완료", style = MaterialTheme.typography.bodySmall)
+                    Text(localized("Intervals.icu 업로드 완료", "Uploaded to Intervals.icu"), style = MaterialTheme.typography.bodySmall)
                 }
                 if (session.workoutRaw) {
                     if (isMlTraining) {
                         WorkoutRawActions(vm, session, busy || recording)
                     } else {
-                        Text("러닝 워크아웃 · 원시 IMU 기록")
-                        if (session.workoutRawFinished && !session.hasRaw) Text("수신한 풋팟 샘플이 없습니다.")
+                        Text(localized("러닝 워크아웃 · 원시 IMU 기록", "Run · Raw IMU data"))
+                        if (session.workoutRawFinished && !session.hasRaw) Text(localized("수신한 풋팟 샘플이 없습니다.", "No pod samples received."))
                     }
                 }
                 val progress = when (operation) {
-                    SessionOperation.Deleting(session.id) -> "삭제 중…"
-                    SessionOperation.Renaming(session.id) -> "이름 변경 중…"
-                    SessionOperation.Exporting(session.id) -> "FIT 생성 중…"
-                    SessionOperation.Uploading(session.id) -> "업로드 중…"
-                    SessionOperation.Replaying(session.id) -> "재처리 중…"
+                    SessionOperation.Deleting(session.id) -> localized("삭제 중…", "Deleting…")
+                    SessionOperation.Renaming(session.id) -> localized("이름 변경 중…", "Renaming…")
+                    SessionOperation.Exporting(session.id) -> localized("FIT 생성 중…", "Creating FIT…")
+                    SessionOperation.Uploading(session.id) -> localized("업로드 중…", "Uploading…")
+                    SessionOperation.Replaying(session.id) -> localized("재처리 중…", "Reprocessing…")
                     else -> null
                 }
                 progress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -134,10 +141,10 @@ internal fun RecordsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
-                        TextButton(onClick = { actionsOpen = true }, enabled = !busy) { Text("기록 관리") }
+                        TextButton(onClick = { actionsOpen = true }, enabled = !busy) { Text(localized("기록 관리", "Manage")) }
                         DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("FIT 파일 저장") },
+                                text = { Text(localized("FIT 파일 저장", "Save FIT file")) },
                                 enabled = !busy && !recording,
                                 onClick = {
                                     actionsOpen = false
@@ -147,7 +154,7 @@ internal fun RecordsScreen(
                             )
                             if (!isMlTraining) {
                                 DropdownMenuItem(
-                                    text = { Text("Intervals.icu 업로드") },
+                                    text = { Text(localized("Intervals.icu 업로드", "Upload to Intervals.icu")) },
                                     enabled = !busy && !recording && !uploaded && !session.workoutRaw,
                                     onClick = {
                                         actionsOpen = false
@@ -160,7 +167,7 @@ internal fun RecordsScreen(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("삭제") },
+                                text = { Text(localized("삭제", "Delete")) },
                                 enabled = !busy && !recording,
                                 onClick = {
                                     actionsOpen = false
@@ -180,17 +187,17 @@ internal fun RecordsScreen(
     ) {
         if (!isMlTraining) item {
             IntervalsConnectionSection(vm, busy = busy)
-            Text("러닝 기록", style = MaterialTheme.typography.titleLarge)
+            Text(localized("러닝 기록", "Run history"), style = MaterialTheme.typography.titleLarge)
         }
         when (operation) {
             is SessionOperation.Completed -> item { Text(operation.message) }
             is SessionOperation.Failed -> item { Text(operation.message, color = MaterialTheme.colorScheme.error) }
             else -> Unit
         }
-        if (isMlTraining) item { Text("최근 기록", style = MaterialTheme.typography.titleMedium) }
+        if (isMlTraining) item { Text(localized("최근 기록", "Recent records"), style = MaterialTheme.typography.titleMedium) }
         if (records.isEmpty() && trainingGroups.isEmpty()) {
             item {
-                Text("아직 저장된 기록이 없습니다.")
+                Text(localized("아직 저장된 기록이 없습니다.", "No saved records yet."))
             }
         }
         if (isMlTraining) {
@@ -203,7 +210,7 @@ internal fun RecordsScreen(
                         Text(group.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         val start = group.startedAtMs?.let(::formatSessionStart)
                         Text(
-                            listOfNotNull(start, "상세 기록 ${group.sessions.size}개").joinToString(" · "),
+                            listOfNotNull(start, localized("상세 기록 ${group.sessions.size}개", "Records ${group.sessions.size}")).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -234,7 +241,7 @@ internal fun RecordsScreen(
                         is SessionOperation.Completed -> item { Text(operation.message) }
                         is SessionOperation.Failed -> item { Text(operation.message, color = MaterialTheme.colorScheme.error) }
                         is SessionOperation.Uploading -> if (operation.id == trainingGroup.activity?.id) {
-                            item { Text("업로드 중…") }
+                            item { Text(localized("업로드 중…", "Uploading…")) }
                         }
                         else -> Unit
                     }
@@ -244,7 +251,7 @@ internal fun RecordsScreen(
                     items(trainingGroup.sessions, key = { it.id }) { recordCard(it) }
                 }
             },
-            dismissButton = { TextButton(onClick = { selectedTrainingGroup = null }) { Text("닫기") } },
+            dismissButton = { TextButton(onClick = { selectedTrainingGroup = null }) { Text(localized("닫기", "Close")) } },
             confirmButton = {
                 val activity = trainingGroup.activity
                 val connected = intervals as? IntervalsConnectionState.Connected
@@ -258,7 +265,7 @@ internal fun RecordsScreen(
                         }
                     },
                 ) {
-                    Text(if (uploaded) "업로드 완료" else "Intervals.icu 업로드")
+                    Text(if (uploaded) localized("업로드 완료", "Uploaded") else localized("Intervals.icu 업로드", "Upload to Intervals.icu"))
                 }
             },
         )
@@ -271,31 +278,37 @@ internal fun RecordsScreen(
     deleteTarget?.let { session ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("기록 삭제") },
-            text = { Text("‘${session.name}’ 기록과 원시 데이터를 삭제할까요? 삭제한 기록은 복구할 수 없습니다.") },
+            title = { Text(localized("기록 삭제", "Delete record")) },
+            text = { Text(localized("‘${session.displayName()}’ 기록과 원시 데이터를 삭제할까요? 삭제한 기록은 복구할 수 없습니다.", "Delete “${session.displayName()}” and its raw data? This cannot be undone.")) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteSession(session.id)
                     deleteTarget = null
-                }) { Text("삭제") }
+                }) { Text(localized("삭제", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("취소") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(localized("취소", "Cancel")) } },
         )
     }
 }
 
-private val defaultTrainingTitle = Regex("""(6축 ML · -?\d+(?:\.\d+)?%) · (\d+(?:\.\d+)? km/h)""")
+private val defaultTrainingTitle = Regex("""(?:6축|6-axis) ML · (-?\d+(?:\.\d+)?%) · (\d+(?:\.\d+)? km/h)""")
+
+internal fun SessionSummary.displayName(): String {
+    val (grade, speed) = defaultTrainingTitle.matchEntire(name)?.destructured ?: return name
+    return localized("6축 ML · $grade · $speed", "6-axis ML · $grade · $speed")
+}
 
 internal fun trainingListTitle(session: SessionSummary): String? {
+    val (grade, speed) = defaultTrainingTitle.matchEntire(session.name)?.destructured ?: return null
+    val configuredGrade = localized("6축 ML · $grade", "6-axis ML · $grade")
     val actualGrade = session.trainingReferenceGradePct ?: return null
-    val (configuredGrade, speed) = defaultTrainingTitle.matchEntire(session.name)?.destructured ?: return null
-    return formatUs("%s (실측 %.2f%%) · %s", configuredGrade, actualGrade, speed)
+    return formatUs(localized("%s (실측 %.2f%%) · %s", "%s (measured %.2f%%) · %s"), configuredGrade, actualGrade, speed)
 }
 
 private fun sessionDuration(durationMs: Long): String {
     val seconds = durationMs / 1_000
     val hours = seconds / 3_600
     val minutes = seconds / 60 % 60
-    return if (hours > 0) "${hours}시간 ${minutes}분 ${seconds % 60}초"
-        else "${minutes}분 ${seconds % 60}초"
+    return if (hours > 0) localized("${hours}시간 ${minutes}분 ${seconds % 60}초", "${hours}h ${minutes}m ${seconds % 60}s")
+        else localized("${minutes}분 ${seconds % 60}초", "${minutes}m ${seconds % 60}s")
 }

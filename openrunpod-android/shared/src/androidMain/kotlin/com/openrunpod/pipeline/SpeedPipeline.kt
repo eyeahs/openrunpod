@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import android.os.SystemClock
 import com.openrunpod.algo.HeartRateReading
 import com.openrunpod.algo.OdrEstimator
@@ -58,8 +60,8 @@ import java.util.concurrent.Executors
 
 
 /**
- * BLE 패킷 → ODR 추정 → ZUPT 걸음 분석 → 보정/ML 예측 → 기록.
- * 모든 처리는 단일 스레드에서 순서대로 실행되므로 내부 상태에 락이 필요 없다.
+ * BLE packets → ODR estimation → ZUPT stride analysis → calibration and ML inference → recording.
+ * A single thread processes events in order, so internal state needs no locks.
  */
 class SpeedPipeline internal constructor(
     private val store: SessionStore,
@@ -69,9 +71,9 @@ class SpeedPipeline internal constructor(
     private val loadGait: (() -> GaitModel)? = null,
     private val onTreadmillProgramStep: () -> Unit = {},
 ) {
-    /** 단계 전환 알림음 등. AppGraph에서 연결 (파이프라인 스레드에서 호출됨) */
+    /** AppGraph wires up stage change sounds and other callbacks on the pipeline thread. */
 
-    /** 보정 프로그램이 끝날 때마다 결과 보고서 (실패 메시지 포함) */
+    /** Report the result of each calibration program, including any failure message. */
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "pipeline") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
@@ -148,7 +150,7 @@ class SpeedPipeline internal constructor(
         programActivity: Boolean = false,
         stairs: StairCapture? = null,
     ): WorkoutCapture {
-        check(workoutCapture == null) { "이미 진행 중인 워크아웃이 있습니다." }
+        check(workoutCapture == null) { localized("이미 진행 중인 워크아웃이 있습니다.", "A workout is already in progress.") }
         val dir = store.newSessionDir(if (programActivity) "program_$runId" else "workout_$runId")
         val deckAngle = prefs.settings.value.measurement.deckAngleDegrees
         val incline = treadmillGradePct?.let { TreadmillIncline(deckAngle, it) }
@@ -204,7 +206,7 @@ class SpeedPipeline internal constructor(
 
     internal fun finishWorkoutRaw(runId: String, elapsed: Long, save: Boolean): Deferred<Unit> = scope.async {
         val capture = checkNotNull(workoutCapture?.takeIf { it.runId == runId }) {
-            "풋팟 원시 기록을 찾을 수 없습니다."
+            localized("풋팟 원시 기록을 찾을 수 없습니다.", "Raw pod recording not found.")
         }
         closeWorkoutCapture(capture, elapsed, save)
     }
@@ -220,7 +222,7 @@ class SpeedPipeline internal constructor(
                 if (targets.isFile) targets.appendText("$duration,\n")
                 capture.recorder.finishTiming(duration)
             } else {
-                check(capture.recorder.dir.deleteRecursively()) { "풋팟 원시 기록을 삭제하지 못했습니다." }
+                check(capture.recorder.dir.deleteRecursively()) { localized("풋팟 원시 기록을 삭제하지 못했습니다.", "Could not delete the raw pod recording.") }
             }
         } finally {
             publish()
@@ -231,7 +233,7 @@ class SpeedPipeline internal constructor(
         modelRestore.join()
         return withContext(worker) {
             check(programJob == null && workoutCapture == null && !imuTrainer.busy && !retrainingImu) {
-                "진행 중인 기록이나 학습을 종료한 뒤 시작하세요."
+                localized("진행 중인 기록이나 학습을 종료한 뒤 시작하세요.", "Finish recording or training before starting.")
             }
             retrainingImu = true
             try {
@@ -242,7 +244,7 @@ class SpeedPipeline internal constructor(
                 applyArchivedTraining(archived, motion)
                 restoreWorkoutSpeedModel()
                 scheduleCutoffEvaluation().join()
-                "인터벌 학습 기록 ${count}개 추가 · 저장된 기록으로 재학습 완료"
+                localized("인터벌 학습 기록 ${count}개 추가 · 저장된 기록으로 재학습 완료", "Added $count interval recordings and retrained from saved data.")
             } finally {
                 retrainingImu = false
             }
@@ -279,10 +281,10 @@ class SpeedPipeline internal constructor(
     private var temporalPrediction: TemporalPrediction? = null
 
     private fun cutoffSummary(detail: String): String {
-        fun range(rule: CutoffRule) = if (rule.stopKmh == 0.0) "보정 끔"
+        fun range(rule: CutoffRule) = if (rule.stopKmh == 0.0) localized("보정 끔", "Correction off")
             else "${rule.startKmh}~${rule.stopKmh} km/h"
-        val high = cutoffs.highSpeed?.let { "${it.onsetKmh} km/h부터" } ?: "끔"
-        return "$detail · 속도 ${range(cutoffs.speed)} · 경사 ${range(cutoffs.grade)} · 고속 보정 $high"
+        val high = cutoffs.highSpeed?.let { localized("${it.onsetKmh} km/h부터", "From ${it.onsetKmh} km/h") } ?: localized("끔", "Off")
+        return localized("$detail · 속도 ${range(cutoffs.speed)} · 경사 ${range(cutoffs.grade)} · 고속 보정 $high", "$detail · Speed ${range(cutoffs.speed)} · Grade ${range(cutoffs.grade)} · High-speed correction $high")
     }
 
     private fun scheduleCutoffEvaluation(): Job {
@@ -291,7 +293,7 @@ class SpeedPipeline internal constructor(
             modelRestore.join()
             if (mambaE23 != null) return@launch
             val model = temporalModel ?: return@launch
-            mutableCutoffStatus.value = cutoffSummary("보정 기준 평가 중")
+            mutableCutoffStatus.value = cutoffSummary(localized("보정 기준 평가 중", "Evaluating correction thresholds"))
             try {
                 val result = withContext(Dispatchers.Default) { cutoffEvaluator.evaluate(model, cutoffs) }
                 if (cutoffs != result.cutoffs) {
@@ -303,7 +305,7 @@ class SpeedPipeline internal constructor(
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                mutableCutoffStatus.value = cutoffSummary("보정 기준 평가 실패")
+                mutableCutoffStatus.value = cutoffSummary(localized("보정 기준 평가 실패", "Could not evaluate correction thresholds"))
             }
         }.also { cutoffJob = it }
     }
@@ -312,6 +314,26 @@ class SpeedPipeline internal constructor(
     private var mambaE23: MambaE23Model? = null
     private var mambaE23Window: MambaE23Model.WindowBuffer? = null
     private var mambaE23Job: Job? = null
+    private var modelLoadFinished = false
+    private var inferenceFailed = false
+    private var streamInterrupted = false
+    private var streamTimeout: Job? = null
+
+    // The last packet may be followed by silence even while the transport stays connected.
+    private fun watchStreamTimeout() {
+        if (streamTimeout?.isActive == true) return
+        streamTimeout = scope.launch {
+            while (true) {
+                val remaining = STALE_MS - (SystemClock.elapsedRealtime() - lastPacketAt)
+                if (remaining <= 0) break
+                delay(remaining)
+            }
+            resetTemporal(interrupted = true)
+            clearLiveWindows()
+            lastImuReceivedAtMs = null
+            publish()
+        }
+    }
 
     private fun pushMambaE23(axes: ShortArray, offset: Int, dt: Double, angle: Double, receivedAt: Long) {
         val model = mambaE23 ?: return
@@ -325,12 +347,16 @@ class SpeedPipeline internal constructor(
                     .onFailure { android.util.Log.e("OpenRunPodModel", "P66+E23-B4 predict failed", it) }
                     .getOrNull()
             }
+            inferenceFailed = result == null
+            streamInterrupted = false
             temporalPrediction = result?.let { TemporalPrediction(it, angle, receivedAt) }
             publish()
         }
     }
 
-    private fun resetTemporal() {
+    private fun resetTemporal(interrupted: Boolean = false) {
+        inferenceFailed = false
+        streamInterrupted = interrupted
         mambaE23Job?.cancel()
         mambaE23Window?.reset()
         temporalPrediction = null
@@ -401,7 +427,8 @@ class SpeedPipeline internal constructor(
                     .also { if (it != null) android.util.Log.i("OpenRunPodModel", "P66+E23-B4 replay verified") }
             }
             mambaE23Window = mambaE23?.newWindow()
-            mutableCutoffStatus.value = if (mambaE23 != null) "P66 속도 · E23-B4 경사 준비됨" else "P66 · E23-B4 모델 로드 실패"
+            modelLoadFinished = true
+            publish()
             val (archived, motion) = withContext(Dispatchers.IO) {
                 val treadmill = if (prefs.needsReplayMetricUpgrade()) ArchivedImuTraining.load(store) else null
                 treadmill to MotionTrainingData.load(store)
@@ -427,7 +454,7 @@ class SpeedPipeline internal constructor(
         return modelAccess.withLock {
             withContext(Dispatchers.IO) {
                 val dir = File(store.root, id).canonicalFile
-                require(dir.parentFile == store.root.canonicalFile && dir.isDirectory) { "기록을 찾을 수 없습니다." }
+                require(dir.parentFile == store.root.canonicalFile && dir.isDirectory) { localized("기록을 찾을 수 없습니다.", "Recording not found.") }
                 val combined = withContext(worker) { mambaE23 }
                 ActivityReplayReader.replay(dir, combined, onPoint)
             }
@@ -455,8 +482,8 @@ class SpeedPipeline internal constructor(
                     if (!modelChangeAllowed()) return@withContext false
                     commit()
                     mambaE23 = candidate
-                    temporalPrediction = null
-                    mutableCutoffStatus.value = "P66 속도 · E23-B4 경사 준비됨"
+                    resetTemporal()
+                    mutableCutoffStatus.value = ""
                     publish()
                     true
                 } finally {
@@ -471,21 +498,21 @@ class SpeedPipeline internal constructor(
         modelRestore.join()
         return withContext(worker) {
             check(programJob == null && !retrainingImu && !imuTrainer.busy && workoutCapture == null) {
-                "진행 중인 학습이나 측정을 종료한 뒤 복귀하세요."
+                localized("진행 중인 학습이나 측정을 종료한 뒤 복귀하세요.", "Finish training or measuring before restoring the model.")
             }
             retrainingImu = true
             try {
                 val baseModel = withContext(Dispatchers.IO) {
-                    requireNotNull(openTemporalAsset) { "기초 CNN+GRU 모델을 불러오지 못했습니다." }
+                    requireNotNull(openTemporalAsset) { localized("기초 CNN+GRU 모델을 불러오지 못했습니다.", "Could not load the base CNN+GRU model.") }
                         .invoke().let(TemporalTreadmillModel::read)
                 }
                 cutoffJob?.cancel()
                 cutoffJob?.join()
                 trainedTemporal.delete()
                 activateTemporalModel(baseModel)
-                mutableCutoffStatus.value = cutoffSummary("기초 모델 사용 중")
+                mutableCutoffStatus.value = cutoffSummary(localized("기초 모델 사용 중", "Using the base model"))
                 publish()
-                "기초 8초 CNN+GRU 모델로 복귀했습니다."
+                localized("기초 8초 CNN+GRU 모델로 복귀했습니다.", "Restored the base eight-second CNN+GRU model.")
             } finally {
                 retrainingImu = false
             }
@@ -504,7 +531,7 @@ class SpeedPipeline internal constructor(
         modelRestore.join()
         return withContext(worker) {
             check(programJob == null && !retrainingImu && !imuTrainer.busy && workoutCapture == null) {
-                "진행 중인 학습이나 측정을 종료한 뒤 재학습하세요."
+                localized("진행 중인 학습이나 측정을 종료한 뒤 재학습하세요.", "Finish training or measuring before retraining.")
             }
             retrainingImu = true
             try {
@@ -514,12 +541,12 @@ class SpeedPipeline internal constructor(
                 val hasArchived = archived.metricExamples.isNotEmpty() || motion.running.isNotEmpty() || motion.other.isNotEmpty()
                 if (!hasArchived) {
                     require(unlockWorkoutSelection && withContext(Dispatchers.IO) { workoutTraining.hasApprovedWorkout() }) {
-                        "재학습할 원시 IMU 기록이 없습니다."
+                        localized("재학습할 원시 IMU 기록이 없습니다.", "No raw IMU recordings available for retraining.")
                     }
                 }
                 val trained = if (fullTemporal) withContext(Dispatchers.Default) {
                     if (fromScratch) return@withContext TemporalFullTraining.train(store) { ensureActive() }
-                    val asset = requireNotNull(openTemporalAsset) { "기본 CNN+GRU 모델을 불러오지 못했습니다." }.invoke()
+                    val asset = requireNotNull(openTemporalAsset) { localized("기본 CNN+GRU 모델을 불러오지 못했습니다.", "Could not load the base CNN+GRU model.") }.invoke()
                     val bytes = asset.use { it.readBytes() }
                     TemporalRetraining.train(bytes, store) { ensureActive() }
                 } else null
@@ -537,9 +564,9 @@ class SpeedPipeline internal constructor(
                     prefs.unlockWorkoutTrainingSelections()
                 }
                 when {
-                    fromScratch -> "전면 재학습 완료 · 8초 CNN+GRU 및 보정 반영"
-                    fullTemporal -> "미세조정 완료 · 8초 CNN+GRU 및 보정 기준 반영"
-                    else -> "보정 학습 완료 · 저장된 기록 반영"
+                    fromScratch -> localized("전면 재학습 완료 · 8초 CNN+GRU 및 보정 반영", "Full retraining complete · Updated eight-second CNN+GRU and corrections")
+                    fullTemporal -> localized("미세조정 완료 · 8초 CNN+GRU 및 보정 기준 반영", "Fine-tuning complete · Updated eight-second CNN+GRU and thresholds")
+                    else -> localized("보정 학습 완료 · 저장된 기록 반영", "Correction training complete · Saved recordings applied")
                 }
             } finally {
                 retrainingImu = false
@@ -576,7 +603,7 @@ class SpeedPipeline internal constructor(
         }
     }
 
-    /** BLE 콜백 스레드에서 호출. 복사본을 큐에 넣고 바로 반환 */
+    /** Called on the BLE callback thread. Enqueue a copy and return immediately. */
     fun submit(bytes: ByteArray) {
         inbox.trySend(Packet(bytes.copyOf(), SystemClock.elapsedRealtime(), gaitConnection.get()))
     }
@@ -591,11 +618,13 @@ class SpeedPipeline internal constructor(
             workoutSpeedWindow.reset()
             workoutSpeed = null
             lastImuReceivedAtMs = null
-            imuTrainer.cancel("포드 연결이 끊겼습니다. 다시 연결한 뒤 시작하세요.")
+            imuTrainer.cancel(localized("포드 연결이 끊겼습니다. 다시 연결한 뒤 시작하세요.", "Pod disconnected. Reconnect and start again."))
             programJob?.cancel()
             imuTrainer.interrupt(disconnected = true)
             mutableImuTraining.value = imuTrainer.state(SystemClock.elapsedRealtime())
             lastSeq = -1
+            nextIndex = -1
+            streamTimeout?.cancel()
             estimator.reset()
             stairCapture?.let {
                 it.estimator.reset()
@@ -624,7 +653,8 @@ class SpeedPipeline internal constructor(
         programFinalizing = false
         imuTrainer.beginProgram()
         val total = completedCount + steps.size + finishSteps.size
-        val walkingStart = purpose == TreadmillCapture.Training && (steps.first().target in treadmillWalkingStart || steps.first().durationSeconds != null)
+        val walkingStart = steps.first().durationSeconds != null ||
+            (purpose == TreadmillCapture.Training && steps.first().target in treadmillWalkingStart)
         val initialProgress = TreadmillProgramProgress(
             completedCount, total, PROGRAM_WARMUP_SECONDS.takeUnless { walkingStart }, walkingStart,
             steps = steps.toList(), finishSteps = finishSteps.toList(), previouslyCompleted = completedCount,
@@ -644,9 +674,9 @@ class SpeedPipeline internal constructor(
             val gradeCapture = if (gradePlanKey != null && referenceSpeed != null)
                 GradeCaptureContext(gradeCaptureId ?: timestamp.toString(), gradePlanKey, referenceSpeed) else null
             val title = when {
-                steps.first().walkingOnly -> "트레드밀 걷기 학습"
-                walkingStart -> "트레드밀 런닝 학습"
-                else -> "트레드밀 런닝 학습 · 웜업"
+                steps.first().walkingOnly -> localized("트레드밀 걷기 학습", "Treadmill walk")
+                walkingStart -> localized("트레드밀 런닝 학습", "Treadmill run")
+                else -> localized("트레드밀 런닝 학습 · 웜업", "Treadmill run · Warmup")
             }
             activity = openWorkoutCapture(timestamp.toString(), title, timestamp,
                 now, localInterval = false, treadmillGradePct = treadmillWarmup.grade, programActivity = true)
@@ -677,7 +707,12 @@ class SpeedPipeline internal constructor(
                 val stagePurpose = if (step.role?.isEvaluation == true) TreadmillCapture.Validation else purpose
                 imuTrainer.startCase(
                     case, now, foot, stagePurpose,
-                    if (step.isStride) TreadmillGait.Running else treadmillProgramGait(case, stagePurpose), gradeStep, step.durationSeconds,
+                    when {
+                        step.isStride -> TreadmillGait.Running
+                        step.walkingOnly -> TreadmillGait.Walking
+                        step.durationSeconds != null -> treadmillProgramGait(case, TreadmillCapture.Training)
+                        else -> treadmillProgramGait(case, stagePurpose)
+                    }, gradeStep, step.durationSeconds,
                     treadmillProgramId = activity.recorder.dir.name,
                 )
                 mutableImuTraining.value = imuTrainer.state(now)
@@ -710,21 +745,21 @@ class SpeedPipeline internal constructor(
             }
             finished = true
         } catch (failure: IOException) {
-            activityError = "전체 활동 저장 오류 · ${failure.localizedMessage.orEmpty()}"
+            activityError = localized("전체 활동 저장 오류 · ${failure.localizedMessage.orEmpty()}", "Could not save the activity · ${failure.localizedMessage.orEmpty()}")
         } finally {
             withContext(NonCancellable) {
                 programFinalizing = true
                 val stop = programStop
                 val ended = stop?.endedAt ?: SystemClock.elapsedRealtime()
                 activity?.frozen = true
-                imuTrainer.cancel("프로그램 학습을 중단했습니다.")
+                imuTrainer.cancel(localized("프로그램 학습을 중단했습니다.", "Training program stopped."))
                 mutableImuTraining.value = imuTrainer.state(ended)
                 val save = stop?.save ?: pendingProgramPrompt?.await() ?: true
                 var activitySaved = false
                 try {
                     imuTrainer.finishProgram(save)
                 } catch (failure: Exception) {
-                    activityError = "학습 결과 저장 오류 · ${failure.localizedMessage.orEmpty()}"
+                    activityError = localized("학습 결과 저장 오류 · ${failure.localizedMessage.orEmpty()}", "Could not save training results · ${failure.localizedMessage.orEmpty()}")
                 }
                 activity?.let { capture ->
                     val keepActivity = save && programSessionIds.isNotEmpty() && capture.hasSamples && ended - capture.started >= 1_000
@@ -733,15 +768,15 @@ class SpeedPipeline internal constructor(
                         activitySaved = keepActivity
                         if (keepActivity) mutableProgramUpload.value = capture.recorder.dir.name
                     } catch (failure: Exception) {
-                        activityError = "전체 활동 저장 오류 · ${failure.localizedMessage.orEmpty()}"
+                        activityError = localized("전체 활동 저장 오류 · ${failure.localizedMessage.orEmpty()}", "Could not save the activity · ${failure.localizedMessage.orEmpty()}")
                     }
                     if (!save) {
                         for (id in programSessionIds) {
                             val dir = File(store.root, id)
                             if (dir.isDirectory && SessionReplay.meta(dir, "treadmill_program_id") == capture.recorder.dir.name) {
-                                if (!dir.deleteRecursively()) activityError = "일부 학습 기록을 삭제하지 못했습니다."
+                                if (!dir.deleteRecursively()) activityError = localized("일부 학습 기록을 삭제하지 못했습니다.", "Could not delete some training recordings.")
                             } else if (dir.exists()) {
-                                activityError = "이번 프로그램의 학습 기록을 확인하지 못했습니다."
+                                activityError = localized("이번 프로그램의 학습 기록을 확인하지 못했습니다.", "Could not verify recordings for this program.")
                             }
                         }
                     }
@@ -760,12 +795,12 @@ class SpeedPipeline internal constructor(
                 val current = mutableImuTraining.value
                 mutableImuTraining.value = imuTrainer.state(SystemClock.elapsedRealtime()).copy(
                     message = activityError ?: when {
-                        !save -> "이번 프로그램의 학습 결과를 저장하지 않았습니다."
-                        !activitySaved && !evaluate -> "저장된 상세 학습 구간이 없어 전체 활동을 저장하지 않았습니다."
-                        finished && activitySaved -> "학습 구간을 저장했습니다. 전체 활동은 ML학습 기록에서 확인하세요."
-                        finished -> "프로그램의 모든 조건을 저장했습니다."
-                        activitySaved -> "프로그램을 중단했습니다. 수행한 전체 활동을 ML학습 기록에 저장했습니다."
-                        else -> current.message.ifBlank { "프로그램 학습을 중단했습니다." }
+                        !save -> localized("이번 프로그램의 학습 결과를 저장하지 않았습니다.", "Program results discarded.")
+                        !activitySaved && !evaluate -> localized("저장된 상세 학습 구간이 없어 전체 활동을 저장하지 않았습니다.", "No training segments were saved. The activity was discarded.")
+                        finished && activitySaved -> localized("학습 구간을 저장했습니다. 전체 활동은 기록 → 학습 기록에서 확인하세요.", "Segments saved. View the full workout in History → Training records.")
+                        finished -> localized("프로그램의 모든 조건을 저장했습니다.", "Saved all program settings.")
+                        activitySaved -> localized("프로그램을 중단했습니다. 수행한 전체 활동을 기록 → 학습 기록에 저장했습니다.", "Program stopped. View the completed activity in History → Training records.")
+                        else -> current.message.ifBlank { localized("프로그램 학습을 중단했습니다.", "Training program stopped.") }
                     },
                 )
                 if (evaluate) scheduleCutoffEvaluation()
@@ -803,7 +838,7 @@ class SpeedPipeline internal constructor(
             programStop = ProgramStopRequest(ended, save)
             workoutCapture?.takeIf { it.programActivity }?.frozen = true
             if (save) imuTrainer.finishCurrentProgramStep()
-            imuTrainer.cancel("프로그램 학습을 중단했습니다.")
+            imuTrainer.cancel(localized("프로그램 학습을 중단했습니다.", "Training program stopped."))
             mutableImuTraining.value = imuTrainer.state(ended)
             job.cancel()
         }
@@ -829,13 +864,13 @@ class SpeedPipeline internal constructor(
 
     private fun canStartImuTraining(): Boolean {
         if (retrainingImu) {
-            mutableImuTraining.value = imuTrainer.state(SystemClock.elapsedRealtime()).copy(message = "기록 재학습이 끝난 뒤 시작하세요.")
+            mutableImuTraining.value = imuTrainer.state(SystemClock.elapsedRealtime()).copy(message = localized("기록 재학습이 끝난 뒤 시작하세요.", "Wait for retraining to finish before starting."))
             return false
         }
         if (imuTrainer.busy || programJob != null) return false
         if (workoutCapture != null || stairCapture != null) {
             mutableImuTraining.value = imuTrainer.state(SystemClock.elapsedRealtime()).copy(
-                message = "진행 중인 측정이나 보정을 종료한 뒤 시작하세요.",
+                message = localized("진행 중인 측정이나 보정을 종료한 뒤 시작하세요.", "Finish the current measurement or calibration first."),
             )
             return false
         }
@@ -844,15 +879,15 @@ class SpeedPipeline internal constructor(
 
     private fun requireRecentImu(now: Long): Boolean {
         if (odr.unsupportedRate != null) {
-            mutableImuTraining.value = imuTrainer.state(now).copy(message = "800Hz대 IMU 입력만 지원합니다.")
+            mutableImuTraining.value = imuTrainer.state(now).copy(message = localized("800Hz대 IMU 입력만 지원합니다.", "Only 750–920 Hz IMU input is supported."))
             return false
         }
         if (lastSeq >= 0 && now - lastPacketAt <= 2_500L) return true
-        mutableImuTraining.value = imuTrainer.state(now).copy(message = "포드 데이터 수신을 확인한 뒤 다시 시작하세요.")
+        mutableImuTraining.value = imuTrainer.state(now).copy(message = localized("포드 데이터 수신을 확인한 뒤 다시 시작하세요.", "Check the pod data stream and try again."))
         return false
     }
 
-    /** 표시용 이동 창 비우기: 멈췄거나 끊긴 뒤에 예전 값이 계속 보이지 않도록 */
+    /** Clear the display window to prevent stale readings after a stop or disconnect. */
     private fun clearLiveWindows() {
         recent.clear()
     }
@@ -871,11 +906,12 @@ class SpeedPipeline internal constructor(
             return
         }
 
-        // 오래 끊겼다 다시 받는 경우: 포드의 32비트 시각은 71분마다 돌아가서 그 사이 몇 바퀴 돌았는지 알 수 없다.
-        // 예전 동기 쌍과 이어 붙이면 ODR 직선이 깨지므로 새로 시작한다 (마지막 추정값은 유지).
+        // The pod's 32-bit clock wraps every 71 minutes. A long gap can hide multiple wraps.
+        // Start a new ODR fit to avoid mixing sync points across wraps. Keep the last estimate.
         val arrivedAt = packet.receivedAtMs
         if (lastPacketAt > 0 && arrivedAt - lastPacketAt > ODR_RESET_GAP_MS) odr.reset()
         lastPacketAt = arrivedAt
+        watchStreamTimeout()
 
         if (lastSeq >= 0) {
             val gap = (p.seq - lastSeq - 1) and 0xFFFF
@@ -888,7 +924,7 @@ class SpeedPipeline internal constructor(
             estimator.reset()
         }
         if (nextIndex >= 0 && p.firstSampleIndex + 1000 < nextIndex) {
-            odr.reset() // 기기 재부팅으로 인덱스가 처음부터 다시 시작
+            odr.reset() // The pod rebooted and restarted the sample index.
             estimator.reset()
         }
 
@@ -900,7 +936,7 @@ class SpeedPipeline internal constructor(
                 capture.frozen = true
                 File(capture.recorder.dir, "meta.txt").appendText("unsupported_odr_hz=$unsupported\n")
             }
-            imuTrainer.cancel("800Hz대 IMU 입력만 지원합니다.")
+            imuTrainer.cancel(localized("800Hz대 IMU 입력만 지원합니다.", "Only 750–920 Hz IMU input is supported."))
             programJob?.cancel()
             resetTemporal()
             estimator.reset()
@@ -909,7 +945,7 @@ class SpeedPipeline internal constructor(
             lastImuReceivedAtMs = null
             stairCapture?.measurement = null
             clearLiveWindows()
-            mutableImuTraining.value = imuTrainer.state(arrivedAt).copy(message = "800Hz대 IMU 입력만 지원합니다.")
+            mutableImuTraining.value = imuTrainer.state(arrivedAt).copy(message = localized("800Hz대 IMU 입력만 지원합니다.", "Only 750–920 Hz IMU input is supported."))
             publish()
             return
         }
@@ -923,7 +959,7 @@ class SpeedPipeline internal constructor(
         val stairs = stairCapture
         if (sampleGap || deviceDrop) {
             gait.reset()
-            resetTemporal()
+            resetTemporal(interrupted = true)
             imuTrainer.interrupt()
             workoutSpeedWindow.reset()
             workoutSpeed = null
@@ -999,7 +1035,7 @@ class SpeedPipeline internal constructor(
             mutableImuTraining.value = imuTrainer.state(now)
             lastImuPublishAt = now
         }
-        // 멈춘 뒤에도 마지막 속도·경사가 계속 떠 있지 않도록
+        // Clear the last speed and grade when the user stops.
         if (lastStrideAt > 0 && now - lastStrideAt > STALE_MS) {
             clearLiveWindows()
             lastStrideAt = 0
@@ -1060,6 +1096,15 @@ class SpeedPipeline internal constructor(
                 mlMps = temporal?.value?.speedKmh?.div(3.6),
                 workoutTreadmillMps = null,
                 mlTemporalSeconds = temporal?.let { 8 },
+                mlCollectedSeconds = mambaE23Window?.collectedSeconds ?: 0,
+                mlStatus = when {
+                    stairCapture != null -> MlReadingStatus.Stairs
+                    modelLoadFinished && mambaE23 == null -> MlReadingStatus.Unavailable
+                    inferenceFailed -> MlReadingStatus.InferenceFailed
+                    temporal != null -> MlReadingStatus.Ready
+                    streamInterrupted || temporalPrediction != null -> MlReadingStatus.Interrupted
+                    else -> MlReadingStatus.Collecting
+                },
                 mlSettingGradePct = temporal?.value?.settingGradePct,
                 mlGradePct = temporal?.let { it.value.actualGradePct(it.angle) },
                 mlCadenceRpm = motion?.cadenceRpm,
@@ -1083,8 +1128,8 @@ class SpeedPipeline internal constructor(
         private const val IMU_PUBLISH_INTERVAL_MS = 40L
         private const val RAW_IMU_PUBLISH_INTERVAL_MS = 100L
         private const val RAW_IMU_DISPLAY_ROWS = 8
-        const val WINDOW = 8 // 표시용 이동평균 걸음 수 (약 5~6초)
-        const val STALE_MS = 5_000L // 걸음이 이만큼 없으면 표시값을 비움
+        const val WINDOW = 8 // Stride count for the display moving average (about 5–6 seconds)
+        const val STALE_MS = 5_000L // Clear the display after this long without a stride.
         const val ODR_RESET_GAP_MS = 30 * 60_000L
     }
 }

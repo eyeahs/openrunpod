@@ -1,46 +1,70 @@
 # OpenRunPod
 
-OpenRunPod는 신발 끈에 고정한 작은 센서(풋팟)와 휴대폰으로 트레드밀 운동을 기록합니다. 풋팟이 발의 움직임을 블루투스로 보내면 앱이 속도, 경사, 케이던스를 추정합니다.
+**English** · [한국어](README.ko.md)
 
-**현재 앱은 Android 12 이상에서만 사용할 수 있습니다.** 풋팟을 연결하면 앱에 포함된 모델로 바로 측정할 수 있습니다. 내 걸음에 맞춰 모델을 조정하려면 먼저 **3~5일에 걸쳐** 기록을 모아 보세요.
+OpenRunPod is a DIY foot pod and Android app for treadmill workouts. A small sensor clipped to your shoelaces streams foot motion over Bluetooth. Your phone estimates speed, incline and cadence, records workouts and can export FIT files to Intervals.icu.
 
-## 1. 풋팟 만들기
-<img width="575" height="368" alt="스크린샷 2026-12-28 오전 10 15 56" src="https://github.com/user-attachments/assets/d4c6b5a5-0ee9-4dce-b55f-bbd075416b9c" />
+**You'll need Android 12 or later.** The app supports English and Korean and includes pretrained models, so you can start measuring as soon as you connect the pod. To personalize the estimates, collect a few short sessions over **3–5 training days** and retrain on your phone.
 
-1. **보드 구매** — [AliExpress 구매 예시](https://ko.aliexpress.com/item/1005006988944671.html)에서 **Seeed Studio XIAO nRF52840 Sense**를 선택합니다. 가속도계와 자이로가 내장된 **Sense** 모델인지 주문 전에 확인하세요.
-2. **펌웨어 설치** — 데이터 전송이 되는 USB-C 케이블로 보드를 컴퓨터에 연결합니다. [XIAO 펌웨어 설치 안내](xiao/README.md)에 따라 펌웨어를 올리고 파란 LED가 깜빡이는지 확인합니다.
-3. **배터리 연결** — 보호회로와 전선이 달린 3.7V 리튬이온 충전지(1셀)를 준비합니다. USB를 뽑고 [보드 뒷면 배선도](https://www.seeedstudio.com/blog/wp-content/uploads/2022/08/Seeed-Studio-XIAO-Series-Package-and-PCB-Design.pdf#page=5)에서 극성을 확인합니다. 배터리의 양극 전선은 보드의 `BAT+` 패드에, 음극 전선은 `BAT-` 패드에 한 가닥씩 납땜합니다.
-4. **신발에 고정** — 보드와 배터리를 케이스에 넣고 **발등 앞쪽, 발가락에 가까운 신발 끈**에 단단히 고정합니다. 걸어 보면서 장치가 흔들리거나 돌아가지 않는지 확인하세요. 학습할 때와 측정할 때는 같은 발에 같은 위치와 방향으로 장착합니다.
-<img width="502" height="559" alt="스크린샷 2026-12-28 오후 12 47 32" src="https://github.com/user-attachments/assets/dc4b26d2-55d5-4465-a4fa-41d41743282e" />
-<img width="522" height="431" alt="스크린샷 2026-12-28 오후 12 47 28" src="https://github.com/user-attachments/assets/061900be-b37c-4ca1-8f05-79c6e7c7eb8e" />
-<img width="536" height="473" alt="스크린샷 2026-12-28 오후 12 50 48" src="https://github.com/user-attachments/assets/6fd45f93-7c7f-40f6-8631-2bb074fd1d50" />
+[Android app and build guide](openrunpod-android/README.md) · [Firmware and troubleshooting](xiao/README.md)
+
+## Quick Start
+
+Once you have the pod and app ready, follow these steps. Older menu paths appear in parentheses.
+
+1. **Save the treadmill's base grade.** Many treadmills sit slightly off level, even when the console reads 0%. We recommend measuring each treadmill before you use it. Set the incline to **0%**, stop the belt completely and open **Devices → Level** (Other → Level). Measure the front-to-back angle at the center of the belt. Save the **angle in degrees (°)** under **Devices → Connections → Treadmill base grade** (Devices → Treadmill base grade). A raised front end gives a positive angle.
+2. **Connect your pod.** Open **Devices → Connections** (Devices), tap **Connect via BLE** and check that all six sensor axes show readings.
+3. **Sign in to Intervals.icu (optional).** Open **History → Activities** (Activity → Results) to sign in. You can then upload your treadmill programs, intervals and stair workouts to [Intervals.icu](https://intervals.icu/).
+4. **Run a treadmill training program.** Open **Training → Running** (ML Training → Treadmill running). Follow the speed and grade prompts to collect data for your personal model. The default 12-minute program works well as a short workout on its own or as a warm-up for intervals.
+5. **Add faster intervals if you like.** After the warm-up, open **Workout → Intervals** (Activity → Intervals). Running some blocks at a faster pace gives the model examples at higher speeds. The app skips at least the first 20 seconds and the last 5 seconds of each block, then looks for stable 8-second windows to use for training.
+6. **Update your model.** Open **Training → Models** (ML → ML) to check the available training windows and the speeds and grades they cover. Once you have enough data, choose **Full retraining** or **Train on recent data**.
+
+## 1. Build the foot pod
+
+<img width="575" height="368" alt="OpenRunPod hardware" src="https://github.com/user-attachments/assets/d4c6b5a5-0ee9-4dce-b55f-bbd075416b9c" />
+
+1. **Choose the board.** Select the **Seeed Studio XIAO nRF52840 Sense**. Check for the **Sense** designation before ordering. This version includes the accelerometer and gyroscope. [Example AliExpress listing](https://www.aliexpress.com/item/1005006988944671.html)
+2. **Flash the firmware.** Connect the board to your computer with a USB-C data cable. Follow the [XIAO firmware guide](xiao/README.md) and check that the blue LED flashes.
+3. **Connect the battery.** Use a protected, single-cell 3.7 V rechargeable Li-ion battery with leads. Disconnect USB and verify polarity against the [board layout, page 5](https://www.seeedstudio.com/blog/wp-content/uploads/2022/08/Seeed-Studio-XIAO-Series-Package-and-PCB-Design.pdf#page=5). Solder one wire at a time to the pads on the back of the board, positive to `BAT+` and negative to `BAT-`.
+4. **Mount it on your shoe.** Put the board and battery in a case and secure it to the **laces near your toes, at the front of the instep**. Walk a few steps to check that it stays firmly in place. Use the same foot, position and orientation for training and workouts.
+
+<img width="502" height="559" alt="Foot pod assembly, first view" src="https://github.com/user-attachments/assets/dc4b26d2-55d5-4465-a4fa-41d41743282e" />
+<img width="522" height="431" alt="Foot pod assembly, second view" src="https://github.com/user-attachments/assets/061900be-b37c-4ca1-8f05-79c6e7c7eb8e" />
+<img width="536" height="473" alt="Foot pod mounting example" src="https://github.com/user-attachments/assets/6fd45f93-7c7f-40f6-8631-2bb074fd1d50" />
 
 > [!CAUTION]
-> 배터리 셀에 직접 납땜하지 마세요. 두 전선이 서로 닿지 않게 하고 납땜한 부분은 절연하세요. 배터리가 신발 끈에 눌리거나 접히지 않게 보호하세요. [보드 전원 사양](https://files.seeedstudio.com/wiki/XIAO/Seeed-Studio-XIAO-Series-SOM-Datasheet.pdf#page=19)과 [배터리 보호회로 안내](https://learn.adafruit.com/li-ion-and-lipoly-batteries/protection-circuitry)를 참고하세요.
+> Never solder directly to the battery cell. Keep the two leads apart, insulate the joints and protect the battery from bending or pressure from the laces. See the [board power specifications, page 19](https://files.seeedstudio.com/wiki/XIAO/Seeed-Studio-XIAO-Series-SOM-Datasheet.pdf#page=19) and [battery protection guide](https://learn.adafruit.com/li-ion-and-lipoly-batteries/protection-circuitry).
 
-## 2. Android 앱 연결하기
+## 2. Connect the Android app
 
-1. Android Studio에서 [openrunpod-android](openrunpod-android/) 폴더를 열고 휴대폰에서 `app` 모듈을 실행합니다. 자세한 절차는 [Android 앱 안내](openrunpod-android/README.md)를 참고하세요.
-2. **Devices → BLE로 포드 연결**을 누릅니다. 포드의 초록 LED가 짧게 깜빡이고 앱에 6축 센서 값이 들어오는지 확인합니다.
-3. 트레드밀 경사를 0%로 맞추고 벨트를 멈춥니다. **기타**의 수평계로 벨트 각도를 잰 뒤 **Devices → 기본 벨트 각도 (°)**에 입력하고 저장합니다.
-4. **ML → 실시간 모니터링**에서 속도와 경사를 확인합니다. 처음에는 연속 8초 분량의 센서 데이터가 필요합니다.
+1. Open [openrunpod-android](openrunpod-android/) in Android Studio and run the `app` module on your phone. See the [Android guide](openrunpod-android/README.md) for build commands.
+2. Follow steps 1–2 in [Quick Start](#quick-start) to save the base grade and connect your pod. Look for a brief green flash on the pod.
+3. Open **Live**. Speed and grade estimates appear after eight continuous seconds of sensor data.
 
-## 3. 어떤 학습을 며칠 하면 될까요?
+## 3. Personalize the model
 
-운동하는 날마다 아래 프로그램 중 하나를 한 번씩 진행해 보세요. 운동하는 날만 세면 되고, 연속으로 진행할 필요는 없습니다.
+On each training day, complete one program under **Training**. The days can be spread out.
 
-| 주로 하는 운동 | 앱에서 선택할 메뉴 | 처음 모을 기록 예시 |
+| Your workouts | Program in the app | Suggested first set of recordings |
 | --- | --- | --- |
-| 달리기 | **ML학습 → 트레드밀 런닝 학습** | 하루 12분씩 3일 |
-| 걷기 | **ML학습 → 트레드밀 걷기 학습** | 하루 10분 또는 12분씩 3일 |
-| 달리기와 걷기 모두 | 두 프로그램을 번갈아 선택 | 달리기 3일과 걷기 2일, 총 5일 |
+| Running | **Training → Running** | 12 minutes a day for 3 days |
+| Walking | **Training → Walking** | 10 or 12 minutes a day for 3 days |
+| Both | Alternate the two programs | 3 running days and 2 walking days |
 
-**3~5일은 처음 학습을 시도해 볼 시점입니다.** 필요한 기록량은 평소 속도와 경사 범위에 따라 달라집니다. 앱은 이전 기록을 반영해 다음 프로그램을 구성합니다. 평소에 쓰는 여러 속도와 경사가 포함되는지 확인하세요.
+**Try your first update after 3–5 training days.** How much data you need depends on your range of speeds and inclines. The app uses previous recordings to plan the next program. Check that the plan covers the settings you use most often.
 
-- **시작 전** — **장착 발**에서 풋팟을 단 발을 선택하고 계획을 확인합니다. **정지 학습**이 뜨면 벨트를 멈추고 10초간 가만히 섭니다.
-- **운동 중** — 테두리가 깜빡이면 빨간색으로 표시된 속도나 경사를 트레드밀에서 직접 바꿉니다. 조절이 끝나면 다음 안내가 나올 때까지 설정을 유지합니다.
-- **운동 후** — **ML학습 → 기록**에서 저장된 운동을 확인합니다. 기록을 모은 뒤 **ML → ML → 최근 데이터 추가 학습**을 누르면 휴대폰에서 현재 모델을 업데이트합니다.
+- **Before starting**, select the foot wearing the pod (장착 발) and review the plan. When prompted for a stationary sample (정지 학습), stop the belt and stand still for 10 seconds.
+- **During the program**, a flashing border signals a change. Adjust the speed or incline highlighted in red on the treadmill console, then hold those settings until the next prompt.
+- **After the workout**, check **History → Training records**. Under **Training → Models**, review how many windows you recorded at each speed and grade. Focus on the settings you normally use. You can skip combinations of high speed and steep incline that you rarely run.
 
-재학습에 필요한 최소 데이터는 **유효한 8초 구간 12개 이상, 속도 2종류 이상, 경사 2종류 이상**입니다. **완전 재학습**은 기존 가중치를 초기화하고 전체 학습 기록으로 다시 시작하며, 유효한 보행 주기를 2개 이상 검출한 구간도 필요합니다.
+Retraining requires at least **12 valid eight-second windows, two distinct speeds and two distinct grades**. Full retraining (완전 재학습) resets the trainable weights and uses the full training history. It also needs at least one window with two valid gait cycles detected by the primary detector.
 
-다음 운동에서는 자주 쓰는 속도와 경사에서 앱 추정값과 트레드밀 표시값을 비교해 보세요. 차이가 큰 조건은 다른 날에도 기록해 추가 학습합니다. 비교 기준은 트레드밀에 설정한 값이며 실제 벨트 속도는 별도로 측정하지 않습니다.
+**Train on recent data** starts with the current weights and uses the last four days up to your latest recording plus a sample of older data. After the update, record your next workout as usual. Open **Training → Models** to compare the two models' mean absolute errors on the same new segments. The reference is the treadmill setting. Actual belt speed requires an independent measurement. Those segments remain available for the next training run.
+
+## P66 model architecture
+
+Every second, the [Android app](openrunpod-android/shared/src/androidMain/kotlin/com/openrunpod/pipeline/MambaE23Model.kt) processes the last eight seconds of foot motion. P24 (`mamba-speed.onnx`) produces a baseline speed **B** and a short-term estimate **L** from the last two seconds. On-device training personalizes P24. The P66 correction model (`p66.onnx`) keeps its pretrained weights. A separate model, E23-B4, estimates incline.
+
+P66 uses six frequency bands and [individual strides](openrunpod-android/shared/src/androidMain/kotlin/com/openrunpod/pipeline/P05Features.kt) to detect changes in speed. If there are too few complete strides to fit a trend, it compares the two four-second halves instead. Both paths can move **B** toward **L** by up to **0.8 km/h**. If the evidence is weak or the direction disagrees with **L**, the output stays at **B**.
+
+[![P66 speed estimation from six-axis IMU data through P24, the P43 frequency encoder, P52 stride estimates and P57 change detection to the final bounded correction](docs/p66-architecture.svg)](docs/p66-architecture.svg)

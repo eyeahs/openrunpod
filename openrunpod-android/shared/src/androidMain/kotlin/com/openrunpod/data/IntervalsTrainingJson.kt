@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.platform.formatUs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,16 +47,16 @@ private fun workoutSteps(document: JSONObject?): List<IntervalsWorkoutStep> = bu
             val nested = step.optJSONArray("steps")
             repeat(reps) { rep ->
                 if (size >= 1000 || remainingNodes-- <= 0) return
-                val repeatCue = if (reps > 1) "${rep + 1}/$reps 반복" else cue
+                val repeatCue = if (reps > 1) localized("${rep + 1}/$reps 반복", "Repeat ${rep + 1}/$reps") else cue
                 if (nested != null) {
                     appendSteps(nested, depth + 1, repeatCue)
                 } else {
                     val intensity = step.text("intensity").orEmpty().lowercase()
                     val (label, recovery) = when {
-                        step.optBoolean("warmup") || intensity == "warmup" -> "워밍업" to true
-                        step.optBoolean("cooldown") || intensity == "cooldown" -> "쿨다운" to true
-                        intensity in setOf("rest", "recovery", "recover") -> "회복" to true
-                        else -> "러닝" to false
+                        step.optBoolean("warmup") || intensity == "warmup" -> localized("워밍업", "Warmup") to true
+                        step.optBoolean("cooldown") || intensity == "cooldown" -> localized("쿨다운", "Cooldown") to true
+                        intensity in setOf("rest", "recovery", "recover") -> localized("회복", "Recovery") to true
+                        else -> localized("러닝", "Run") to false
                     }
                     // Distance-based steps may also carry a resolved expected duration.
                     val open = step.optBoolean("until_lap_press")
@@ -63,7 +65,7 @@ private fun workoutSteps(document: JSONObject?): List<IntervalsWorkoutStep> = bu
                     val target = buildList {
                         step.runningPaceText(thresholdPace)?.let(::add)
                         (step.target("_grade", "grade") ?: step.target("_incline", "incline"))
-                            ?.let { add("경사 $it") }
+                            ?.let { add(localized("경사 $it", "Grade $it")) }
                         listOf("hr", "power", "cadence").mapNotNullTo(this) { key -> step.target("_$key", key) }
                     }.distinct().joinToString(" · ")
                     add(IntervalsWorkoutStep(step.text("text") ?: label, duration, distance, target, recovery, repeatCue))

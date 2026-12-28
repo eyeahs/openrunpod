@@ -56,7 +56,7 @@ internal fun ImuTrainingSection(vm: MainViewModel, walking: Boolean) {
     val runningProgram by vm.programRunning.collectAsStateWithLifecycle()
     val canStart = pod.connected && live.unsupportedOdrHz == null && !state.busy && !runningProgram && live.workoutRawSession == null
     TreadmillProgram(vm, state, canStart, runningProgram, walking)
-    if (!pod.connected) Text("포드를 연결하면 학습을 시작할 수 있습니다.")
+    if (!pod.connected) Text(localized("포드를 연결하면 학습을 시작할 수 있습니다.", "Connect the pod to start training."))
     if (state.message.isNotEmpty()) Text(state.message)
 }
 
@@ -67,7 +67,7 @@ private fun TrainingFootSelector(foot: TrainingFoot, enabled: Boolean, onSelect:
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("장착 발")
+        Text(localized("장착 발", "Pod foot"))
         TrainingFoot.entries.forEach { option ->
             FilterChip(selected = foot == option, enabled = enabled, onClick = { onSelect(option) }, label = { Text(option.label) })
         }
@@ -97,7 +97,7 @@ private fun TreadmillProgram(vm: MainViewModel, state: ImuTrainingState, canStar
     val validStrideSpeed = !includeFast || strideSpeedText.isBlank() || customStrideSpeed != null
     val observations = remember(sessions.items, walking) {
         val records = if (walking) sessions.items.filter { it.trainingGait == TreadmillGait.Walking.title } else sessions.items
-        warmupObservations(records)
+        warmupObservations(records.filterNot { it.validationOnly })
     }
     val plan = remember(walking, minutes, easy, archiveDate, observations, includeFast, customStrideSpeed) {
         val stages = adaptiveWarmup(minutes, easy, archiveDate.toInt(), observations, customStrideSpeed.takeIf { includeFast }, walkingOnly = walking)
@@ -109,7 +109,7 @@ private fun TreadmillProgram(vm: MainViewModel, state: ImuTrainingState, canStar
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (duration in durations) {
             FilterChip(selected = minutes == duration, onClick = { minutes = duration },
-                enabled = !running, label = { Text("${duration}분") })
+                enabled = !running, label = { Text(localized("${duration}분", "${duration} min")) })
         }
     }
     val openProgram = rememberTreadmillProgramLauncher()
@@ -128,23 +128,23 @@ private fun TreadmillProgram(vm: MainViewModel, state: ImuTrainingState, canStar
                 }, foot, TreadmillCapture.Training)
             }
         },
-    ) { Text(if (running) "중단" else "시작") }
-    if (running) OutlinedButton(onClick = openProgram, modifier = Modifier.fillMaxWidth()) { Text("운동 화면 열기") }
+    ) { Text(if (running) localized("중단", "Stop") else localized("시작", "Start")) }
+    if (running) OutlinedButton(onClick = openProgram, modifier = Modifier.fillMaxWidth()) { Text(localized("운동 화면 열기", "Open workout")) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!walking) {
-                ProgramOption("후반 스트라이드 실행", includeFast, enabled = !running) { includeFast = it }
+                ProgramOption(localized("후반 스트라이드 실행", "Add strides near the end"), includeFast, enabled = !running) { includeFast = it }
                 Column(modifier = Modifier.padding(start = 24.dp)) {
-                    ProgramOption("완화 모드 · 켜면 13.6–13.9, 끄면 14.0–14.3 km/h",
+                    ProgramOption(localized("완화 모드 · 켜면 13.6–13.9, 끄면 14.0–14.3 km/h", "Easy mode · On 13.6–13.9, off 14.0–14.3 km/h"),
                         easy, enabled = includeFast && !running && strideSpeedText.isBlank()) { easy = it }
                     OutlinedTextField(
                         value = strideSpeedText,
                         onValueChange = { strideSpeedText = it },
-                        label = { Text("스트라이드 속도 (km/h)") },
-                        placeholder = { Text("자동") },
+                        label = { Text(localized("스트라이드 속도 (km/h)", "Stride speed (km/h)")) },
+                        placeholder = { Text(localized("자동", "Auto")) },
                         supportingText = {
-                            Text(if (!validStrideSpeed) "6.0–30.0 km/h를 입력하세요." else "비워 두면 자동 · 경사 0–1%")
+                            Text(if (!validStrideSpeed) localized("6.0–30.0 km/h를 입력하세요.", "Enter 6.0–30.0 km/h.") else localized("비워 두면 자동 · 경사 0–1%", "Blank for auto · Grade 0–1%"))
                         },
                         enabled = includeFast && !running,
                         isError = !validStrideSpeed,
@@ -160,18 +160,18 @@ private fun TreadmillProgram(vm: MainViewModel, state: ImuTrainingState, canStar
     if (!running) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("다음 학습 · 저장 기록 ${observations.size}건 반영 · ${minutes}분",
+                Text(localized("다음 학습 · 저장 기록 ${observations.size}건 반영 · ${minutes}분", "Next session · Records ${observations.size} · ${minutes} min"),
                     style = MaterialTheme.typography.titleMedium)
                 plan.forEachIndexed { index, step ->
                     val phase = when {
                         walking || index != plan.lastIndex - 1 -> ""
-                        !includeFast -> " · 스트라이드 생략, 직전 속도 유지"
-                        customStrideSpeed != null -> " · 스트라이드, 직접 입력"
-                        easy -> " · 스트라이드, 완화"
-                        else -> " · 스트라이드, 일반"
+                        !includeFast -> localized(" · 스트라이드 생략, 직전 속도 유지", " · Skip strides and hold speed")
+                        customStrideSpeed != null -> localized(" · 스트라이드, 직접 입력", " · Custom strides")
+                        easy -> localized(" · 스트라이드, 완화", " · Easy strides")
+                        else -> localized(" · 스트라이드, 일반", " · Regular strides")
                     }
                     val seconds = (step.startSeconds % 60).toString().padStart(2, '0')
-                    Text("${step.startSeconds / 60}:$seconds · ${step.durationSeconds}초 · ${step.setting.speedTenths / 10.0} km/h · ${step.setting.gradeTenths / 10.0}%$phase")
+                    Text(localized("${step.startSeconds / 60}:$seconds · ${step.durationSeconds}초 · ${step.setting.speedTenths / 10.0} km/h · ${step.setting.gradeTenths / 10.0}%$phase", "${step.startSeconds / 60}:$seconds · ${step.durationSeconds}s · ${step.setting.speedTenths / 10.0} km/h · ${step.setting.gradeTenths / 10.0}%$phase"))
                 }
             }
         }

@@ -3,7 +3,7 @@ package com.openrunpod.ml
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** 표준화 + 선형 결합 모델: y = b + Σ w_i * (x_i - mean_i) / std_i */
+/** Standardized linear model: y = b + Σ w_i * (x_i - mean_i) / std_i */
 class LinearModel(
     val mean: DoubleArray,
     val std: DoubleArray,
@@ -11,8 +11,8 @@ class LinearModel(
     val intercept: Double,
 ) {
     /**
-     * clampFrom 이후의 특징은 표준화 값이 ±zMax를 넘지 않게 자른다.
-     * 학습 때 본 범위를 크게 벗어난 보조 특징 하나가 예측을 망치는 것을 막는 용도.
+     * Clamp standardized features starting at clampFrom to ±zMax.
+     * This limits the influence of a single auxiliary feature far outside the training range.
      */
     fun predict(
         x: DoubleArray,
@@ -31,8 +31,8 @@ class LinearModel(
 
 object Ridge {
     /**
-     * 닫힌 해 릿지 회귀. 특징 수가 10개 남짓이라 폰에서도 수 ms 안에 끝난다.
-     * lambda는 표준화된 특징 기준 (n으로 나눈 정규방정식에 더함).
+     * Closed-form ridge regression takes a few milliseconds on a phone for roughly ten features.
+     * Apply lambda to standardized features after dividing the normal equations by n.
      */
     fun fit(
         x: List<DoubleArray>,
@@ -67,7 +67,7 @@ object Ridge {
         return LinearModel(mean, std, solve(a, rhs), yMean)
     }
 
-    /** 부분 피벗 가우스 소거 */
+    /** Gaussian elimination with partial pivoting */
     fun solve(
         aIn: Array<DoubleArray>,
         bIn: DoubleArray,

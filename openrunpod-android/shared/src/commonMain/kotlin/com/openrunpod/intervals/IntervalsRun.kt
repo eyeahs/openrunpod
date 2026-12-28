@@ -1,5 +1,6 @@
 package com.openrunpod.intervals
 
+import com.openrunpod.ui.localized
 import com.openrunpod.algo.StairElevation
 import com.openrunpod.data.IntervalsCalendarEntry
 import com.openrunpod.data.IntervalsRunProgress
@@ -109,7 +110,7 @@ internal class IntervalsRun(
 
     fun finish(): RecordedIntervalsRun {
         if (!finished && elapsedMs > stepStartMs) next()
-        require(elapsedMs >= 1_000) { "1초 이상 수행한 운동을 저장할 수 있습니다." }
+        require(elapsedMs >= 1_000) { localized("1초 이상 수행한 운동을 저장할 수 있습니다.", "Record at least one second before saving.") }
         return RecordedIntervalsRun(id, athleteId, workout, startedAtMs, elapsedMs, distanceM, laps.toList(), points.toList())
     }
 

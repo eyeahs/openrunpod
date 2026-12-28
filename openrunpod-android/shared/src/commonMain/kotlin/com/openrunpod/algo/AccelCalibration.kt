@@ -1,5 +1,7 @@
 package com.openrunpod.algo
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.platform.formatUs
 import com.openrunpod.platform.toRadians
 import com.openrunpod.ml.Ridge
@@ -9,11 +11,11 @@ import kotlin.math.cos
 import kotlin.math.sqrt
 
 /**
- * 가속도계 축별 바이어스·스케일 보정: a_corr = scale ∘ (a_raw − bias)
+ * Per-axis accelerometer bias and scale correction: a_corr = scale ∘ (a_raw − bias)
  *
- * 왜 필요한가: 바이어스가 10 mg만 있어도 장착 방향과 속도에 따라 경사가 0.3~0.7% 틀어진다
- * (합성 데이터). LSM6 계열의 공장 영점 오차는 ±40 mg까지 가능하다.
- * 센서 자체를 먼저 보정하면 포드를 다시 달 때 장착 방향에 따라 영점이 달라지는 현상을 줄일 수 있다.
+ * In simulations, even a 10 mg bias shifts grade by 0.3–0.7 percentage points depending on speed
+ * and mounting angle. LSM6 sensors can have factory offsets up to ±40 mg.
+ * Calibrating the sensor reduces zero drift when the pod is remounted at a different angle.
  */
 data class AccelCalibration(
     val bias: Vec3,
@@ -29,9 +31,9 @@ data class AccelCalibration(
 }
 
 /**
- * 6면 정지 자세 보정.
- * 포드를 책상 위에 각 면(±X, ±Y, ±Z가 위)으로 차례로 놓고 몇 초씩 가만히 둔다.
- * 정지 구간을 자동 검출해 자세별 평균 가속도를 모으고, |scale ∘ (a − bias)| = g 를 가우스-뉴턴으로 푼다.
+ * Six-position static calibration.
+ * Place the pod on a desk for a few seconds with each of ±X, ±Y and ±Z facing up in turn.
+ * Detect rest, average acceleration per pose and solve |scale ∘ (a − bias)| = g with Gauss–Newton.
  */
 class AccelPoseCollector(
     private val odrHz: Double = com.openrunpod.protocol.PodProtocol.NOMINAL_ODR_HZ,
@@ -42,7 +44,7 @@ class AccelPoseCollector(
         val meanAcc: Vec3,
         val seconds: Double,
     ) {
-        /** 위를 향한 축 이름 (중력 반대 방향으로 가장 큰 성분) */
+        /** Upward axis with the largest component opposite gravity */
         val face: String get() {
             val a = meanAcc
             val ax = abs(a.x)
@@ -55,7 +57,7 @@ class AccelPoseCollector(
             }
         }
 
-        /** 비스듬한 검증 자세는 6면 수집 진행에 포함하지 않는다. */
+        /** Exclude tilted validation poses from the six-position progress count. */
         val alignedFace: String?
             get() {
                 val dominant = maxOf(abs(meanAcc.x), abs(meanAcc.y), abs(meanAcc.z))
@@ -65,7 +67,7 @@ class AccelPoseCollector(
         val verifiesCalibration: Boolean get() = AccelVerificationPose.matches(meanAcc)
     }
 
-    private val win = (odrHz * 0.25).toInt().coerceAtLeast(20) // 0.25 s 창으로 정지 여부 판단
+    private val win = (odrHz * 0.25).toInt().coerceAtLeast(20) // Detect rest over a 0.25-second window.
     private val accBuf = ArrayDeque<Vec3>()
     private val gyroBuf = ArrayDeque<Vec3>()
     private var segSum = Vec3.ZERO
@@ -113,8 +115,8 @@ class AccelPoseCollector(
         // direction has already changed since the start of the hold.
         still = quietAcc != null && (segN == 0 || (quietAcc - segSum * (1.0 / segN)).norm() < 0.25)
         if (still) {
-            // 창 전체가 정지일 때 창에서 가장 오래된 샘플을 더한다.
-            // 이렇게 하면 집어 드는 순간의 움직임(창 끝부분)이 평균에 섞이지 않는다.
+            // Accumulate the oldest sample only when the entire window is stationary.
+            // This excludes pickup motion at the end of the window from the average.
             segSum += accBuf.first()
             segN++
             if (!committed && segN >= maxStillSec * odrHz) commit()
@@ -131,12 +133,12 @@ class AccelPoseCollector(
         val varA = accBuf.sumOf { (it - m).dot(it - m) } / accBuf.size
         val gm = gyroBuf.fold(Vec3.ZERO) { s, v -> s + v } * (1.0 / gyroBuf.size)
         val varG = gyroBuf.sumOf { (it - gm).dot(it - gm) } / gyroBuf.size
-        // 가속도 흔들림 < 약 10 mg RMS (센서 노이즈는 3축 합 3~4 mg), 자이로 흔들림 < 1.7 °/s RMS.
-        // 자이로 평균값은 보지 않는다: 영점 오차가 ±10 °/s까지 나올 수 있어서 평균으로는 정지를 판단할 수 없음
+        // Require acceleration variation below about 10 mg RMS (3–4 mg combined sensor noise) and gyro variation below 1.7 °/s RMS.
+        // Gyro bias can reach ±10 °/s, making the mean unreliable for detecting rest.
         return m.takeIf { varA < 0.10 * 0.10 && varG < 0.03 * 0.03 }
     }
 
-    /** 같은 면을 다시 재면 새 값으로 교체 (방향이 25° 안쪽이면 같은 자세) */
+    /** Replace a previous reading if the new pose is within 25° of it. */
     private fun commit() {
         committed = true
         val p = Pose(segSum * (1.0 / segN), segN / odrHz)
@@ -167,13 +169,13 @@ internal object AccelVerificationPose {
 object AccelCalibrator {
     const val G = 9.80665
 
-    /** 실패하면 (null, 이유) */
+    /** Return (null, reason) on failure. */
     fun fit(poses: List<Vec3>): Pair<AccelCalibration?, String> {
-        if (poses.size < 6) return null to "자세가 ${poses.size}개뿐입니다 (6면 모두 필요)"
-        // 각 축이 위·아래 양쪽으로 충분히 기울어진 자세가 있어야 바이어스와 스케일을 분리할 수 있음
+        if (poses.size < 6) return null to localized("자세가 ${poses.size}개뿐입니다 (6면 모두 필요)", "Only ${poses.size} poses recorded. Capture all six faces.")
+        // Each axis needs enough positive and negative tilt to distinguish bias from scale.
         for ((name, sel) in listOf<Pair<String, (Vec3) -> Double>>("X" to { it.x }, "Y" to { it.y }, "Z" to { it.z })) {
             if (poses.none { sel(it) > 0.6 * G } || poses.none { sel(it) < -0.6 * G }) {
-                return null to "$name 축의 위/아래 자세가 모두 필요합니다"
+                return null to localized("$name 축의 위/아래 자세가 모두 필요합니다", "Record both orientations of the $name axis.")
             }
         }
         var b = doubleArrayOf(0.0, 0.0, 0.0)
@@ -209,19 +211,19 @@ object AccelCalibrator {
         val rms = sqrt(res.sumOf { it * it } / res.size) / G * 1000
         val cal = AccelCalibration(Vec3(b[0], b[1], b[2]), Vec3(s[0], s[1], s[2]), rms, poses.size)
         if (s.any { it !in 0.9..1.1 } || cal.bias.norm() > 0.2 * G) {
-            return null to "결과가 비정상입니다 (스케일 ${s.toList()}, 바이어스 ${cal.bias}). 다시 측정하세요"
+            return null to localized("결과가 비정상입니다 (스케일 ${s.toList()}, 바이어스 ${cal.bias}). 다시 측정하세요", "Unexpected calibration (scale ${s.toList()}, bias ${cal.bias}). Measure again.")
         }
         if (poses.size > 6 && rms > 5.0) {
-            return null to formatUs("자세 간 불일치가 큽니다 (%.1f mg). 각 자세에서 더 가만히 두세요", rms)
+            return null to formatUs(localized("자세 간 불일치가 큽니다 (%.1f mg). 각 자세에서 더 가만히 두세요", "Poses differ by %.1f mg. Hold the pod still in each position."), rms)
         }
         return cal to describe(cal)
     }
 
     fun describe(c: AccelCalibration): String =
-        formatUs("가속도계 보정 (자세 %d개, 잔차 %s)\n  바이어스 mg: X %+.1f  Y %+.1f  Z %+.1f\n  스케일: X %.4f  Y %.4f  Z %.4f",
+        formatUs(localized("가속도계 보정 (자세 %d개, 잔차 %s)\n  바이어스 mg: X %+.1f  Y %+.1f  Z %+.1f\n  스케일: X %.4f  Y %.4f  Z %.4f", "Accelerometer calibration (%d poses, residual %s)\n  Bias (mg) X %+.1f  Y %+.1f  Z %+.1f\n  Scale X %.4f  Y %.4f  Z %.4f"),
             c.poses,
-            // 미지수가 6개라 자세 6개로는 항상 딱 맞는다 → 잔차로 품질을 확인하려면 자세가 더 필요
-            if (c.poses <= 6) "확인 불가: 비스듬한 자세를 1~2개 더 재면 검증됨" else formatUs("%.1f mg", c.residualMg),
+            // Six poses fit six unknowns exactly. Extra poses allow a residual quality check.
+            if (c.poses <= 6) localized("확인 불가: 비스듬한 자세를 1~2개 더 재면 검증됨", "Add one or two tilted poses to measure the residual") else formatUs("%.1f mg", c.residualMg),
             c.bias.x / G * 1000,
             c.bias.y / G * 1000,
             c.bias.z / G * 1000,

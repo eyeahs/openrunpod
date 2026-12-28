@@ -32,8 +32,8 @@ internal fun MlModelArchitecture() {
     val grade = colors.tertiary
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         ModelNode(
-            "최근 8초 IMU",
-            "6축 + 포화 마스크\n8 × 12 × 416",
+            localized("최근 8초 IMU", "Last 8 s of IMU data"),
+            localized("6축 + 포화 마스크\n8 × 12 × 416", "6 axes + saturation mask\n8 × 12 × 416"),
             colors.onSurfaceVariant,
             colors.surfaceVariant,
         )
@@ -54,42 +54,42 @@ internal fun MlModelArchitecture() {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                ModelNode("P66", "속도 모델", speed, colors.primaryContainer, colors.onPrimaryContainer)
+                ModelNode("P66", localized("속도 모델", "Speed model"), speed, colors.primaryContainer, colors.onPrimaryContainer)
                 ModelArrow(speed)
-                ModelNode("CNN + TCN-B", "커널 3·7·15 · Haar\n32차원 잔차 융합", speed, colors.surface)
+                ModelNode("CNN + TCN-B", localized("커널 3·7·15 · Haar\n32차원 잔차 융합", "Kernels 3·7·15 · Haar\n32D residual fusion"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("Mamba v1 × 2", "125ms·1초 토큰\n폭 48 · 상태 16", speed, colors.surface)
+                ModelNode("Mamba v1 × 2", localized("125ms·1초 토큰\n폭 48 · 상태 16", "125 ms · 1 s tokens\nWidth 48 · State 16"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("Fast / Slow GRU", "48 / 24 · 이력 속도", speed, colors.surface)
+                ModelNode("Fast / Slow GRU", localized("48 / 24 · 이력 속도", "48 / 24 · Speed history"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("로컬 속도 혼합", "10 km/h 미만 2초\n그 이상 4초 · 40%", speed, colors.surface)
+                ModelNode(localized("로컬 속도 혼합", "Local blend"), localized("10 km/h 미만 2초\n그 이상 4초 · 40%", "2 s below 10 km/h\n4 s otherwise · 40%"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("이력 보정", "최대 56초 IMU 요약\nFiLM", speed, colors.surface)
+                ModelNode(localized("이력 보정", "History correction"), localized("최대 56초 IMU 요약\nFiLM", "Up to 56 s of IMU data\nFiLM"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("물리 속도 혼합", "주기별 TCN · 신뢰도\n2주기 미만은 이력 보정", speed, colors.surface)
+                ModelNode(localized("물리 속도 혼합", "Physics blend"), localized("주기별 TCN · 신뢰도\n2주기 미만은 이력 보정", "Cycle TCN · Confidence\nHistory for <2 cycles"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("속도 보정", "보조 주기 검출과 혼합\n전환 시 로컬 속도 반영", speed, colors.surface)
+                ModelNode(localized("속도 보정", "Speed correction"), localized("보조 주기 검출과 혼합\n전환 시 로컬 속도 반영", "Blend extra cycles\nLocal speed on changes"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("P66 추세 보정", "주파수 대역별 GRU\n주기별 속도와 신뢰도", speed, colors.surface)
+                ModelNode(localized("P66 추세 보정", "P66 trend"), localized("주파수 대역별 GRU\n주기별 속도와 신뢰도", "GRU per band\nCycle speed and confidence"), speed, colors.surface)
                 ModelArrow(speed)
-                ModelNode("속도", "km/h", speed, colors.primaryContainer, colors.onPrimaryContainer)
+                ModelNode(localized("속도", "Speed"), "km/h", speed, colors.primaryContainer, colors.onPrimaryContainer)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                ModelNode("E23-B4", "경사 모델", grade, colors.tertiaryContainer, colors.onTertiaryContainer)
+                ModelNode("E23-B4", localized("경사 모델", "Grade model"), grade, colors.tertiaryContainer, colors.onTertiaryContainer)
                 ModelArrow(grade)
-                ModelNode("Multiscale CNN", "커널 3·7·15\nHaar 특징", grade, colors.surface)
+                ModelNode("Multiscale CNN", localized("커널 3·7·15\nHaar 특징", "Kernels 3·7·15\nHaar features"), grade, colors.surface)
                 ModelArrow(grade)
-                ModelNode("Fast / Slow GRU", "48 / 24\n시간적 특징", grade, colors.surface)
+                ModelNode("Fast / Slow GRU", localized("48 / 24\n시간적 특징", "48 / 24\nTemporal features"), grade, colors.surface)
                 ModelArrow(grade)
-                ModelNode("물리 특징 융합", "IMU 물리 특징 52개\n속도와 기본 경사", grade, colors.surface)
+                ModelNode(localized("물리 특징 융합", "Physics fusion"), localized("IMU 물리 특징 52개\n속도와 기본 경사", "52 IMU features\nSpeed and base grade"), grade, colors.surface)
                 ModelArrow(grade)
-                ModelNode("경사 읽기층", "잔차 경사 보정", grade, colors.surface)
+                ModelNode(localized("경사 읽기층", "Grade readout"), localized("잔차 경사 보정", "Residual correction"), grade, colors.surface)
                 ModelArrow(grade)
-                ModelNode("설정 경사", "%", grade, colors.tertiaryContainer, colors.onTertiaryContainer)
+                ModelNode(localized("설정 경사", "Grade setting"), "%", grade, colors.tertiaryContainer, colors.onTertiaryContainer)
             }
         }
         Text(
-            "1초마다 속도와 경사 갱신",
+            localized("1초마다 속도와 경사 갱신", "Updates speed and grade every second"),
             modifier = Modifier.padding(top = 10.dp),
             color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.labelMedium,

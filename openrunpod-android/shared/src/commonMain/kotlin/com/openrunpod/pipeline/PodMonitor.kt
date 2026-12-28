@@ -37,7 +37,7 @@ internal data class PodMonitorState(
     val peakZMetres: Double = 0.0,
 )
 
-/** 파이프라인 스레드에서 포드 수신 데이터를 모니터링용으로만 유지한다. */
+/** Keep incoming pod samples on the pipeline thread for monitoring only. */
 internal class PodMonitor {
     private data class Kinematics(val position: Vec3, val velocity: Vec3) {
         fun integrate(acceleration: Vec3, dt: Double): Kinematics {
@@ -181,7 +181,7 @@ internal class PodMonitor {
             movementDetectedAt = time - movementEvidenceSeconds
             directTrackingEndsAt = movementDetectedAt + DIRECT_TRACKING_SECONDS
             movementStartUpInBody = prior.conjugate().rotate(Vec3.EZ)
-            // 동작 감지 문턱을 넘기 전의 완만한 가속도 짧게 복원한다.
+            // Recover a short stretch of gradual acceleration before motion crosses the detection threshold.
             val lookbackStart = maxOf(lastMovementConfirmedAt, time - dt - MOTION_START_LOOKBACK_SECONDS)
             val leadIn = motion.asReversed().takeWhile { it.time > lookbackStart }
             movingSince = leadIn.lastOrNull()?.let { it.time - it.dt } ?: (time - dt)
@@ -196,22 +196,22 @@ internal class PodMonitor {
         if (movementStart != null) {
             if (lowRotation) rest.add(sample, dt) else rest.clear()
 
-            // 속도나 자세 추정이 이미 틀어진 경우에도 원시 IMU 값이 안정되면 정지를 다시 잡는다.
+            // Use stable raw IMU readings to detect rest even when speed or orientation has drifted.
             val speed = (anchored?.velocity ?: velocity).norm()
             nearRestSeconds = if (nearRestReference && speed < REST_SPEED_METRES_PER_SECOND) nearRestSeconds + dt else 0.0
             val confirmedRest = rest.seconds >= AUTO_REST_SECONDS && nearRestSeconds >= AUTO_REST_SECONDS
             val gravityMagnitudeStable = rest.seconds >= RECOVERY_REST_SECONDS &&
                 abs(rest.acc.norm() - gravity.z) < REST_GRAVITY_MAGNITUDE_TOLERANCE
             if (confirmedRest || gravityMagnitudeStable) {
-                // 작은 가속도에서 감속 중인 구간도 적분에 포함한다. 중력 기준이 틀어졌다면
-                // 원시값이 안정되기 시작한 지점에서 끊어 가짜 가속도가 더해지는 것을 막는다.
+                // Include gentle deceleration in the integral. If the gravity reference has drifted,
+                // stop at the onset of stable raw readings to avoid integrating spurious acceleration.
                 val stoppedAt = if (nearRestReference) time - dt else time - rest.seconds
                 finishMovement(movementStart, stoppedAt, rest.acc)
                 lastMovementConfirmedAt = time
                 nearRestSeconds = 0.0
                 applyRestReference(rest, updated)
             } else {
-                // 실시간 추정에서 적분 오차가 누적되는 것을 제한한다.
+                // Limit accumulated integration error in live estimates.
                 val memory = exp(-dt / DRIFT_TIME_CONSTANT_SECONDS)
                 val nextVelocity = velocity * memory + acceleration * (DRIFT_TIME_CONSTANT_SECONDS * (1.0 - memory))
                 val averageVelocity = (velocity + nextVelocity) * 0.5
@@ -227,7 +227,7 @@ internal class PodMonitor {
                 }
                 val direct = anchored
                 position += if (direct != null) {
-                    // 전환 시에는 두 추정의 이동량을 섞어서 이미 표시한 위치를 이어 간다.
+                    // Blend displacement from both estimates during transitions to keep the displayed position continuous.
                     val difference = filteredDisplacement - (direct.position - movementOrigin)
                     val tiltChange = (updated.rotate(movementStartUpInBody) - Vec3.EZ).norm()
                     val estimateIsUncertain = tiltChange > DIRECT_TRACKING_TILT_LIMIT ||
@@ -280,11 +280,11 @@ internal class PodMonitor {
         val duration = stop.time - start
         val anchor = stop.anchored?.takeIf { duration > 0.0 && duration <= MOTION_PLANE_SECONDS }
         val driftDuration = (stop.time - movementDetectedAt).coerceAtLeast(0.0)
-        // 끝 정지 자세에서 중력 제거 후 남은 성분으로, 운동 중 커진 자세 오차를 추정한다.
+        // Use residual acceleration after gravity removal at final rest to estimate orientation drift during motion.
         val gravityLeak = if (anchor != null && driftDuration > 0.0) {
             stop.attitude?.let { attitude ->
                 val residual = attitude.rotate(restingAcceleration.normalized() * gravity.z) - gravity
-                // 끝 정지 판정에 약한 감속이 섞여도, 자이로가 본 기울기 변화보다 크게 보정하지 않는다.
+                // Cap correction at the gyro-derived tilt change in case the final rest interval includes slight deceleration.
                 val tiltChange = (attitude.rotate(movementStartUpInBody) - Vec3.EZ).norm() * gravity.z
                 val residualMagnitude = residual.norm()
                 if (residualMagnitude > tiltChange) residual * (tiltChange / residualMagnitude) else residual
@@ -292,7 +292,7 @@ internal class PodMonitor {
         } else {
             Vec3.ZERO
         }
-        // 변하는 중력 오차를 빼고, 나머지 끝 속도 오차는 일정한 가속도 오차로 보정한다.
+        // Remove time-varying gravity error and model the remaining velocity residual as constant acceleration error.
         val constantError = if (anchor != null) {
             (anchor.velocity - gravityLeak * (0.5 * driftDuration)) * (1.0 / duration)
         } else {
@@ -378,7 +378,7 @@ internal class PodMonitor {
         motion.clear()
     }
 
-    /** 재연결 시 샘플을 비우고 앱 실행 중 넓어진 그래프 축은 유지한다. */
+    /** Clear samples on reconnect and retain the expanded chart ranges for this app session. */
     fun reset() {
         interruptTrajectory()
         position = Vec3.ZERO

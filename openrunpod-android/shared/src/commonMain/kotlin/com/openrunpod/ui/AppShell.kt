@@ -20,33 +20,49 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
-internal enum class MainTab(val label: String) {
-    RunPod("Devices"),
-    Training("ML학습"),
-    Measurement("활동"),
-    Ml("ML"),
-    Other("기타"),
+internal enum class MainTab(private val ko: String, private val en: String) {
+    Live("실시간", "Live"),
+    Workout("운동", "Workout"),
+    Training("학습", "Training"),
+    History("기록", "History"),
+    Devices("기기", "Devices");
+
+    val label get() = localized(ko, en)
+
+    companion object {
+        fun initial(connected: Boolean) = if (connected) Live else Devices
+    }
 }
 
-internal enum class LearningTab(val label: String, private val requiresPod: Boolean = true) {
-    Treadmill("트레드밀 런닝 학습"),
-    Walking("트레드밀 걷기 학습"),
-    Records("기록", requiresPod = false);
+internal enum class LearningTab(private val ko: String, private val en: String) {
+    Models("모델", "Models"),
+    Treadmill("러닝", "Running"),
+    Walking("걷기", "Walking");
 
-    fun canOpen(podConnected: Boolean): Boolean = !requiresPod || podConnected
+    val label get() = localized(ko, en)
+    fun canOpen(podConnected: Boolean) = this == Models || podConnected
 }
 
-internal enum class MeasurementTab(val label: String) {
-    Intervals("인터벌"),
-    Stairs("계단 활동"),
-    Records("기록결과"),
+internal enum class MeasurementTab(private val ko: String, private val en: String) {
+    Intervals("인터벌", "Intervals"),
+    Calendar("Intervals.icu", "Intervals.icu"),
+    Stairs("계단", "Stairs");
+
+    val label get() = localized(ko, en)
 }
 
-internal enum class MlTab(val label: String) {
-    Models("ML"),
-    Live("실시간 모니터링");
+internal enum class HistoryTab(private val ko: String, private val en: String) {
+    Activities("운동 결과", "Activities"),
+    Training("학습 기록", "Training records");
 
-    fun canOpen(podConnected: Boolean): Boolean = this == Models || podConnected
+    val label get() = localized(ko, en)
+}
+
+internal enum class DeviceTab(private val ko: String, private val en: String) {
+    Connections("연결", "Connections"),
+    Level("수평계", "Level");
+
+    val label get() = localized(ko, en)
 }
 
 @Composable
@@ -66,7 +82,7 @@ internal fun SecondaryTabs(
                 selected = index == selected,
                 onClick = { onSelect(index) },
                 enabled = enabled,
-                modifier = if (enabled) Modifier else Modifier.semantics { stateDescription = "포드 연결 필요" },
+                modifier = if (enabled) Modifier else Modifier.semantics { stateDescription = localized("포드 연결 필요", "Connect a pod first") },
                 text = { Text(label) },
             )
         }
@@ -106,33 +122,13 @@ internal fun MeasurementScreen(
     ) {
         when (tab) {
             MeasurementTab.Intervals -> LocalIntervalsScreen(vm)
+            MeasurementTab.Calendar -> IntervalsScreen(
+                vm,
+                showConnection = false,
+                onCloseConnection = {},
+                onOpenStairs = { onSelect(MeasurementTab.Stairs.ordinal) },
+            )
             MeasurementTab.Stairs -> StairActivityScreen(vm, onOpenIntervalsConnection)
-            MeasurementTab.Records -> RecordsScreen(vm, onOpenIntervalsConnection = onOpenIntervalsConnection)
-        }
-    }
-}
-
-@Composable
-internal fun MlScreen(
-    vm: MainViewModel,
-    podConnected: Boolean,
-    requestedTab: Int,
-    onSelect: (Int) -> Unit,
-) {
-    val tab = MlTab.entries.getOrNull(requestedTab)?.takeIf { it.canOpen(podConnected) } ?: MlTab.Models
-    LaunchedEffect(tab, requestedTab) {
-        if (requestedTab != tab.ordinal) onSelect(tab.ordinal)
-    }
-    TabbedScaffold(
-        labels = MlTab.entries.map { it.label },
-        selected = tab.ordinal,
-        onSelect = onSelect,
-        key = tab.name,
-        canOpen = { MlTab.entries[it].canOpen(podConnected) },
-    ) {
-        when (tab) {
-            MlTab.Models -> MlModelsScreen(vm)
-            MlTab.Live -> LiveScreen(vm)
         }
     }
 }
@@ -141,11 +137,10 @@ internal fun MlScreen(
 internal fun LearningScreen(
     vm: MainViewModel,
     podConnected: Boolean,
-    onOpenIntervalsConnection: () -> Unit,
     requestedTab: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val tab = LearningTab.entries.getOrNull(requestedTab)?.takeIf { it.canOpen(podConnected) } ?: LearningTab.Records
+    val tab = LearningTab.entries.getOrNull(requestedTab)?.takeIf { it.canOpen(podConnected) } ?: LearningTab.Models
     LaunchedEffect(tab, requestedTab) {
         if (requestedTab != tab.ordinal) onSelect(tab.ordinal)
     }
@@ -158,7 +153,7 @@ internal fun LearningScreen(
     ) {
         when (tab) {
             LearningTab.Treadmill, LearningTab.Walking -> TreadmillTrainingScreen(vm, tab == LearningTab.Walking)
-            LearningTab.Records -> RecordsScreen(vm, isMlTraining = true, onOpenIntervalsConnection = onOpenIntervalsConnection)
+            LearningTab.Models -> MlModelsScreen(vm)
         }
     }
 }

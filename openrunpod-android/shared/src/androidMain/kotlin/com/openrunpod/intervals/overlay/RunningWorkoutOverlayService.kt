@@ -1,5 +1,7 @@
 package com.openrunpod.intervals.overlay
 
+import com.openrunpod.intervals.workoutDisplayName
+import com.openrunpod.ui.localized
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -72,7 +74,7 @@ class RunningWorkoutOverlayService : Service(), DefaultLifecycleObserver {
         }
 
         val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(CHANNEL, "러닝 운동 진행", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL, localized("러닝 운동 진행", "Running workout"), NotificationManager.IMPORTANCE_LOW)
         channel.setShowBadge(false)
         manager.createNotificationChannel(channel)
         runId = requestedId
@@ -163,9 +165,9 @@ class RunningWorkoutOverlayService : Service(), DefaultLifecycleObserver {
     }
 
     private fun status(progress: IntervalsRunProgress, content: RunningOverlayContent): NotificationState {
-        val phase = if (progress.workout.sport == STAIR_STEPPER) "" else if (content.warmup) "Warmup" else "Block ${content.stepIndex + 1}/${progress.workout.steps.size}"
+        val phase = if (progress.workout.sport == STAIR_STEPPER) "" else if (content.warmup) localized("웜업", "Warm-up") else localized("구간", "Block") + " ${content.stepIndex + 1}/${progress.workout.steps.size}"
         return NotificationState(
-            progress.workout.name,
+            workoutDisplayName(progress.workout.name),
             listOf(phase, content.timeText, content.details.replace("\n", " · ")).filter(String::isNotBlank).joinToString(" · "),
         )
     }
@@ -219,11 +221,11 @@ internal fun runningOverlayContent(progress: IntervalsRunProgress, block: Routin
             progress.runId, progress.stepIndex, false, false,
             formatClock((progress.elapsedMs / 1000).toInt()),
             listOfNotNull(
-                "오른 계단 약 ${progress.climbedSteps ?: 0}칸",
-                progress.ascentM?.let { formatUs("상승 %.1f m", it) },
-                progress.heartRate?.let { "심박 $it bpm" },
+                localized("오른 계단 약 ${progress.climbedSteps ?: 0}칸", "About ${progress.climbedSteps ?: 0} steps climbed"),
+                progress.ascentM?.let { formatUs(localized("상승 %.1f m", "Ascent %.1f m"), it) },
+                progress.heartRate?.let { localized("심박 $it bpm", "HR $it bpm") },
             ).joinToString("\n"),
-            action = "열기", urgent = false,
+            action = localized("열기", "Open"), urgent = false,
         )
     }
     val warmup = progress.warmupElapsedMs != null
@@ -237,22 +239,22 @@ internal fun runningOverlayContent(progress: IntervalsRunProgress, block: Routin
         else -> ""
     }
     val liveSpeed = progress.speedMps?.takeIf { it.isFinite() && it >= 0 }
-        ?.let { "풋팟 속도 ${formatKmh((it * 3.6).toFloat())}" }
+        ?.let { localized("풋팟 속도 ${formatKmh((it * 3.6).toFloat())}", "Pod speed ${formatKmh((it * 3.6).toFloat())}") }
     val n27aSpeed = progress.n27aMps?.let { "N27A ${formatKmh((it * 3.6).toFloat())}" }
-    val details = if (warmup) listOfNotNull("Warmup", liveSpeed, n27aSpeed).joinToString("\n") else listOfNotNull(
-        if (progress.workout.localInterval) step?.title else block?.runningRepeatProgressText(),
-        block?.graphTargetSpeedKmh()?.let { "목표 속도 ${formatKmh(it)}" },
+    val details = if (warmup) listOfNotNull(localized("웜업", "Warm-up"), liveSpeed, n27aSpeed).joinToString("\n") else listOfNotNull(
+        if (progress.workout.localInterval) step?.title?.let(::workoutDisplayName) else block?.runningRepeatProgressText(),
+        block?.graphTargetSpeedKmh()?.let { localized("목표 속도 ${formatKmh(it)}", "Target speed ${formatKmh(it)}") },
         liveSpeed,
         n27aSpeed,
-        block?.runningInclineText()?.takeIf(String::isNotBlank)?.let { "경사도 $it" },
-        progress.heartRate?.takeIf { it > 0 }?.let { "심박 $it bpm" },
+        block?.runningInclineText()?.takeIf(String::isNotBlank)?.let { localized("경사도 $it", "Grade $it") },
+        progress.heartRate?.takeIf { it > 0 }?.let { localized("심박 $it bpm", "HR $it bpm") },
     ).joinToString("\n")
     return RunningOverlayContent(
         progress.runId, progress.stepIndex, warmup, last, time, details,
         action = when {
-            warmup -> "Warmup skip"
-            last -> if (progress.workout.localInterval) "종료" else "저장"
-            else -> "Block skip"
+            warmup -> localized("웜업 건너뛰기", "Skip warm-up")
+            last -> if (progress.workout.localInterval) localized("종료", "Finish") else localized("저장", "Save")
+            else -> localized("구간 건너뛰기", "Skip block")
         },
         urgent = !warmup && step?.distanceM == null && remainingSeconds != null && remainingSeconds in 1..5,
     )

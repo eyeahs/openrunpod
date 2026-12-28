@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import com.garmin.fit.Activity
 import com.garmin.fit.ActivityMesg
 import com.garmin.fit.DateTime
@@ -31,7 +33,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 
-/** FIT의 cadence는 한 발 주기/min, 앱의 cadence는 양발 steps/min이다. GPS 좌표는 생성하지 않는다. */
+/** FIT counts cycles per minute on one foot. The app counts both feet. Omit GPS coordinates. */
 object SessionFitExporter {
     private data class Heart(
         val elapsedMs: Long,
@@ -51,7 +53,7 @@ object SessionFitExporter {
         val startMs =
             meta["recording_started_at_ms"]?.toLongOrNull() ?: run {
                 val format = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).apply { isLenient = false }
-                requireNotNull(runCatching { format.parse(dir.name.take(15))?.time }.getOrNull()) { "기록 시작 시각을 찾을 수 없습니다." }
+                requireNotNull(runCatching { format.parse(dir.name.take(15))?.time }.getOrNull()) { localized("기록 시작 시각을 찾을 수 없습니다.", "Could not determine the recording start time.") }
             }
         val samples = RunningSample.read(dir).ifEmpty { legacySamples(dir) }.sortedBy { it.elapsedMs }
         require(
@@ -60,21 +62,21 @@ object SessionFitExporter {
                     it.strideLengthM.isFinite() && it.strideLengthM > 0 && it.speedMps.isFinite() && it.speedMps > 0 &&
                     it.cadenceSpm.isFinite() && it.cadenceSpm > 0
             },
-        ) { "러닝 지표에 유효하지 않은 값이 있습니다." }
+        ) { localized("러닝 지표에 유효하지 않은 값이 있습니다.", "Invalid running metrics.") }
         val hearts = readHearts(dir).sortedBy { it.elapsedMs }
         val recordedProgram = meta["source"] == TREADMILL_PROGRAM_ACTIVITY_SOURCE &&
             File(dir, "raw.csv").length() > "idx,gx,gy,gz,ax,ay,az\n".length
         require(samples.isNotEmpty() || hearts.any { it.bpm != null } || recordedProgram) {
-            "내보낼 걸음이나 심박 데이터가 없습니다."
+            localized("내보낼 걸음이나 심박 데이터가 없습니다.", "No strides or heart rate data to export.")
         }
         val measuredEnd = maxOf(samples.lastOrNull()?.elapsedMs ?: 0, hearts.lastOrNull()?.elapsedMs ?: 0)
         val durationMs = maxOf(meta["recording_duration_ms"]?.toLongOrNull() ?: measuredEnd, measuredEnd)
-        require(durationMs in 1_000..86_400_000) { "기록 시간은 1초~24시간이어야 합니다." }
+        require(durationMs in 1_000..86_400_000) { localized("기록 시간은 1초~24시간이어야 합니다.", "Recording duration must be between 1 second and 24 hours.") }
         val destination = File(dir, "activity.fit")
         val temp = File.createTempFile("activity-", ".fit", dir)
         try {
             encode(temp, startMs, durationMs, samples, hearts)
-            require(temp.inputStream().use { Decode().checkFileIntegrity(it) }) { "FIT 파일 무결성 검증에 실패했습니다." }
+            require(temp.inputStream().use { Decode().checkFileIntegrity(it) }) { localized("FIT 파일 무결성 검증에 실패했습니다.", "FIT file integrity check failed.") }
             Files.move(temp.toPath(), destination.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             temp.delete()
@@ -306,13 +308,13 @@ object SessionFitExporter {
                 .drop(1)
                 .map { line ->
                     val c = line.split(',')
-                    require(c.size >= 3) { "심박 파일의 형식이 올바르지 않습니다." }
+                    require(c.size >= 3) { localized("심박 파일의 형식이 올바르지 않습니다.", "Invalid heart rate file.") }
                     Heart(c[1].toLong(), c[2].toIntOrNull()?.takeIf { c.getOrNull(3) != "false" })
                 }.toList()
         }
     }
 
-    /** 예전 기록에는 새 지표를 꾸며 넣지 않고 보폭/케이던스/속도만 내보낸다. 시간은 샘플 인덱스 기준이다. */
+    /** Export only stride length, cadence and speed for legacy records. Derive time from sample indices. */
     private fun legacySamples(dir: File): List<RunningSample> {
         val strides = StrideCsv.read(dir).map { it.first }
         if (strides.isEmpty()) return emptyList()

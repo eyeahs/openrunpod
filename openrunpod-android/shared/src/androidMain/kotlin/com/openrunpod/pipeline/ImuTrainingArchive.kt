@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.data.IMU_SPEED_TRAINING_SOURCE
 import com.openrunpod.data.LabelLog
 import com.openrunpod.data.SessionRecorder
@@ -99,7 +101,7 @@ internal class ImuTrainingArchive(
     }
 
     private fun openAcceptedRaw(directory: File): SessionRecorder {
-        File(directory, "name.txt").writeText(if (workoutId == null) "6축 ML · ${case.title}" else "인터벌 학습 · ${case.title}")
+        File(directory, "name.txt").writeText(if (workoutId == null) localized("6축 ML · ${case.title}", "6-axis ML · ${case.title}") else localized("인터벌 학습 · ${case.title}", "Interval training · ${case.title}"))
         File(directory, "training_windows.csv").writeText("first_idx,last_idx,seconds\n")
         return SessionRecorder(directory, mapOf(
             "recording_started_at_ms" to startedAt.toString(),

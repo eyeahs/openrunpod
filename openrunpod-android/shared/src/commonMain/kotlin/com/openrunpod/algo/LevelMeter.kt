@@ -35,7 +35,7 @@ data class LevelReading(val face: LevelFace, val x: Double, val y: Double) {
 
 fun levelGradePercent(degrees: Double): Double = tan(toRadians(degrees)) * 100.0
 
-/** 한 번 시작한 포드 자동 보정에 필요한 수평 유지 시간을 계산한다. */
+/** Track how long the pod stays level during one automatic calibration attempt. */
 internal class PodAutoCalibrationGate {
     private var levelSinceMs: Long? = null
     private var lastSampleMs = 0L

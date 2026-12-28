@@ -1,17 +1,17 @@
-// OpenRunPod 펌웨어 (Seeed XIAO nRF52840 Sense, 코어: Seeed nRF52 Boards 비-mbed)
+// OpenRunPod firmware for Seeed XIAO nRF52840 Sense (Seeed nRF52 Boards, non-mbed core)
 //
-// 내장 IMU(LSM6DS3TR-C)의 자이로+가속도 원시값을 833 Hz로 모아 BLE 또는 USB로 전송한다.
-// 속도·경사 계산은 전부 앱이 한다. 포드는 "샘플을 빠짐없이, 인덱스와 시각을 정확히" 전달하는 일만 한다.
+// Stream raw gyro and accelerometer samples from the onboard LSM6DS3TR-C at 833 Hz over BLE or USB.
+// The pod preserves sample order, indices and timestamps. The app estimates speed and grade.
 //
-// 동작:
-//   - BLE Notify 또는 USB START 요청으로 스트리밍을 시작하고, 연결이 끊기면 IMU를 끈다.
-//   - 배터리로 동작 중 BLE 연결 없이 2분이 지나면 System OFF로 들어가고, IMU 움직임 인터럽트로 깨어난다.
-//   - IMU FIFO(0.8초 분량)와 RAM 큐(2.4초 분량)가 BLE 전송 지연을 흡수한다.
-//   - 샘플이 사라지면(FIFO 오버런, 큐 넘침) 패킷 플래그로 알리고 인덱스를 시간에 맞춰 건너뛴다.
+// Operation
+//   - Start streaming on BLE notification subscription or USB START. Power down the IMU on disconnect.
+//   - After two minutes on battery without a BLE connection, enter System OFF. Wake on IMU motion.
+//   - The IMU FIFO and RAM queue absorb short BLE delays.
+//   - Flag FIFO overruns and queue drops in the packet and advance indices to account for elapsed time.
 //
-// LED (LOW에서 켜짐):
-//   주황 = 충전 중, 초록 고정 = 충전 종료, 빨강 두 번 = 배터리 부족
-//   파랑 깜빡임 = 연결 대기, 초록 짧게 깜빡임 = 스트리밍 중, 빨강 빠르게 깜빡임 = IMU 오류
+// Active-low LEDs
+//   Amber indicates charging, solid green indicates charge completion and a red double flash indicates low battery.
+//   Blue flashes while advertising, green pulses while streaming and rapid red flashes indicate an IMU error.
 #include <Arduino.h>
 #include <bluefruit.h>
 #include <nrf_gpio.h>
@@ -23,7 +23,7 @@
 #include "protocol.h"
 #include "usb_protocol.h"
 
-static const uint8_t LED_ON = LOW;  // 보드 정의의 LED_STATE_ON은 1로 돼 있지만 실제 회로는 LOW에서 켜진다
+static const uint8_t LED_ON = LOW;  // The board defines LED_STATE_ON as 1, but the physical LEDs turn on at LOW.
 static const uint8_t LED_OFF = HIGH;
 static const uint32_t DEEP_SLEEP_IDLE_MS = 120000;
 
@@ -53,7 +53,7 @@ static orp::ImuPump<Lsm6ds3> pump(imu, queue, syncTracker, nowUs);
 static bool imuFound = false;
 static bool imuRunning = false;
 static uint32_t lastConnectedOrPoweredMs = 0;
-static volatile bool wantStream = false;  // 연결됨 + Notify 켜짐 (BLE 콜백 태스크에서 바뀜)
+static volatile bool wantStream = false;  // Connected with notifications enabled. Updated by the BLE callback task.
 static volatile uint16_t connHandle = BLE_CONN_HANDLE_INVALID;
 struct CalibrationRequest {
   uint16_t handle;
@@ -72,7 +72,7 @@ static uint8_t usbFrame[orp::USB_MAX_FRAME];
 static uint16_t usbFrameLength = 0;
 static uint16_t usbFrameSent = 0;
 
-// 진단용 통계 (USB 시리얼로 5초마다 출력). IMU 쪽 통계는 pump.stats
+// USB serial diagnostics every five seconds. See pump.stats for IMU counters.
 static uint32_t statPackets = 0;
 static uint32_t statNotifyFails = 0;
 static uint32_t statImuStartFails = 0;
@@ -83,7 +83,7 @@ static void onConnect(uint16_t handle) {
   connHandle = handle;
   BLEConnection* conn = Bluefruit.Connection(handle);
   if (conn) {
-    // 처리량: 2M PHY + 긴 링크 계층 패킷. MTU(247)는 앱이 요청한다
+    // Use the 2M PHY and long link-layer packets for throughput. The app requests MTU 247.
     conn->requestPHY();
     conn->requestDataLengthUpdate();
   }
@@ -165,15 +165,15 @@ static void updateBatteryStatus(uint32_t nowMs) {
 }
 
 static void setupBle() {
-  // begin() 전에: MTU 247, 긴 연결 이벤트
+  // Configure MTU 247 and long connection events before begin().
   Bluefruit.configPrphBandwidth(BANDWIDTH_MAX);
   Bluefruit.begin();
-  Bluefruit.autoConnLed(false);  // LED는 직접 제어
+  Bluefruit.autoConnLed(false);  // Control the LEDs directly.
   Bluefruit.setTxPower(4);
   Bluefruit.setName("OpenRunPod");
   Bluefruit.Periph.setConnectCallback(onConnect);
   Bluefruit.Periph.setDisconnectCallback(onDisconnect);
-  Bluefruit.Periph.setConnInterval(6, 12);  // 7.5~15 ms (단위 1.25 ms)
+  Bluefruit.Periph.setConnInterval(6, 12);  // 7.5–15 ms in 1.25 ms units
 
   podService.begin();
   streamChr.setProperties(CHR_PROPS_NOTIFY);
@@ -200,19 +200,19 @@ static void setupBle() {
   batteryStatusChr.begin();
   batteryStatusChr.write(batteryStatus, sizeof(batteryStatus));
 
-  // 앱은 서비스 UUID로 스캔 필터를 건다. 128비트 UUID(18바이트)가 광고 패킷에 들어가야 하므로 이름은 스캔 응답에 싣는다
+  // The app filters by service UUID. Reserve 18 advertising bytes for the 128-bit UUID and put the name in the scan response.
   Bluefruit.Advertising.addFlags(BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE);
   Bluefruit.Advertising.addTxPower();
   Bluefruit.Advertising.addService(podService);
   Bluefruit.ScanResponse.addName();
   Bluefruit.Advertising.restartOnDisconnect(true);
-  Bluefruit.Advertising.setInterval(32, 244);  // 처음 30초는 20 ms, 이후 152.5 ms (단위 0.625 ms)
+  Bluefruit.Advertising.setInterval(32, 244);  // Advertise every 20 ms for 30 seconds, then every 152.5 ms (0.625 ms units).
   Bluefruit.Advertising.setFastTimeout(30);
-  Bluefruit.Advertising.start(0);  // 계속 광고
+  Bluefruit.Advertising.start(0);  // Advertise indefinitely.
 }
 
 // ---------------------------------------------------------------- IMU
-// FIFO 읽기와 인덱스·동기 시각 관리는 imu_pump.h (PC에서 가짜 IMU로 검증)
+// imu_pump.h handles FIFO reads, indexing and sync timestamps. Host tests use a simulated IMU.
 
 static void startImu() {
   if (hasSavedOffset && !savedOffsetActive) {
@@ -317,25 +317,25 @@ static void updateDeepSleep(uint32_t nowMs) {
   imu.disarmMotionWake();
 }
 
-// ---------------------------------------------------------------- 전송
+// ---------------------------------------------------------------- Transmission
 
 static void sendPackets() {
   const uint16_t handle = connHandle;
   if (handle == BLE_CONN_HANDLE_INVALID) return;
   BLEConnection* conn = Bluefruit.Connection(handle);
   if (!conn) return;
-  // 패킷은 협상된 MTU에 맞춘다 (넘으면 Bluefruit가 쪼개 보내 앱이 해석하지 못함). 앱이 MTU를 올리기 전에는 보내지 않음
+  // Wait for a larger ATT MTU and fit each packet within it. The app cannot parse Bluefruit fragments.
   const int8_t* offset = imu.hasAccelOffset() ? imu.accelOffset() : nullptr;
   const uint16_t perPacket = orp::SampleQueue::samplesForMtu(conn->getMtu(), offset != nullptr);
   if (perPacket == 0) return;
 
   uint8_t pkt[orp::MAX_PAYLOAD];
-  // 꽉 찬 패킷만 보낸다 (19개 = 23 ms 분량). 한 번에 최대 8개: 밀린 것을 따라잡되 IMU 폴링을 오래 막지 않도록
+  // Send full packets (19 samples, about 23 ms) in batches of up to eight to catch up without starving IMU polling.
   for (int i = 0; i < 8 && queue.count() >= perPacket; i++) {
     const uint16_t len = queue.buildPacket(pkt, perPacket, seq, syncTracker.syncTimeUs(), syncTracker.syncIndex(), offset);
     if (len == 0) break;
     if (savedOffsetActive && offset) pkt[1] |= orp::FLAG_ACCEL_OFFSET_PERSISTENT;
-    if (!streamChr.notify(handle, pkt, len)) {  // 전송 큐가 가득 차면 최대 100 ms 기다린 뒤 실패
+    if (!streamChr.notify(handle, pkt, len)) {  // Wait up to 100 ms for space in the transmit queue.
       statNotifyFails++;
       break;
     }
@@ -374,7 +374,7 @@ static void sendUsbPackets() {
   flushUsbFrame();
 }
 
-// ---------------------------------------------------------------- 상태 표시
+// ---------------------------------------------------------------- Status indicators
 
 static void updateLeds(uint32_t nowMs) {
   bool red = false;
@@ -404,7 +404,7 @@ static void printStats(uint32_t nowMs) {
   if (nowMs - last < 5000) return;
   last = nowMs;
   if (usbStreaming || !Serial) return;
-  // ODR은 정수로 출력 (이 코어의 printf는 설정에 따라 %f를 지원하지 않을 수 있음)
+  // Print integer ODR because some builds of this core omit printf support for %f.
   const unsigned long odrCentiHz = (unsigned long)(syncTracker.odrHz() * 100.0f + 0.5f);
   Serial.printf(
       "imu=%s who=0x%02X read=%s stream=%d idx=%lu queue=%u odr=%lu.%02lu fifoMax=%u pkts=%lu "
@@ -418,10 +418,10 @@ static void printStats(uint32_t nowMs) {
   pump.stats.maxFifoSets = 0;
 }
 
-// ---------------------------------------------------------------- 메인
+// ---------------------------------------------------------------- Main loop
 
 void setup() {
-  Serial.begin(115200);  // USB 시리얼. 연결을 기다리지 않는다 (배터리로 동작해야 하므로)
+  Serial.begin(115200);  // Start USB serial without blocking battery-powered operation.
 
   pinMode(PIN_LSM6DS3TR_C_INT1, INPUT);
   nrf_gpio_pin_clear(batteryDividerPin);
@@ -437,7 +437,7 @@ void setup() {
   imuFound = imu.begin();
   calibrationRequests = xQueueCreate(1, sizeof(CalibrationRequest));
   if (imuFound && offsetStore.begin()) hasSavedOffset = offsetStore.load(savedOffset);
-  setupBle();  // IMU가 없어도 광고는 한다: 앱에서 보이고, 시리얼 진단으로 원인을 볼 수 있음
+  setupBle();  // Advertise even on IMU failure so the app can discover the pod and serial diagnostics remain available.
   lastConnectedOrPoweredMs = millis();
 }
 
@@ -462,7 +462,7 @@ void loop() {
   updateDeepSleep(nowMs);
 
   if (!imuRunning) {
-    pump.idle();  // 꺼져 있는 동안에도 시계를 이어 붙임
+    pump.idle();  // Extend the clock while the IMU is off.
     delay(50);
     return;
   }
@@ -478,7 +478,7 @@ void loop() {
       xQueueReceive(calibrationRequests, &request, 0) == pdTRUE && request.handle == connHandle && wantStream;
   if (calibrateUsb || calibrateBle) {
     pump.onImuStopped();
-    delay(250);  // 휴대폰 화면을 누르며 전달된 진동이 가라앉기를 기다린다.
+    delay(250);  // Wait for vibrations from tapping the phone screen to settle.
     const Lsm6ds3::AccelOffset previous = imu.accelOffsetSettings();
     const bool previousValid = imu.hasAccelOffset();
     bool applied = imu.calibrateAccelOffset(request.store ? request.steps : nullptr, !calibrateUsb);
@@ -511,5 +511,5 @@ void loop() {
   pump.poll();
   if (usbStreaming) sendUsbPackets();
   else sendPackets();
-  delay(4);  // 약 3샘플 간격. FreeRTOS가 이 동안 CPU를 재운다
+  delay(4);  // Let FreeRTOS sleep for about three sample periods.
 }

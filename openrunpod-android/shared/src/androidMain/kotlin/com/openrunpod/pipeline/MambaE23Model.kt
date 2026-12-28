@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtLoggingLevel
@@ -32,6 +34,7 @@ internal class MambaE23Model(
         }
         private var cursor = 0
         private var count = 0
+        val collectedSeconds: Int get() = count / BLOCK
         private var sinceOutput = 0
 
         fun reset() {
@@ -199,7 +202,7 @@ internal class MambaE23Model(
             try {
                 check(model.mambaSession.inputNames == setOf("imu", "cycles", "quality", "context", "support") &&
                     model.mambaSession.outputNames == if (optimized) setOf("speed", "local2", "blend_input", "transition_logit")
-                    else setOf("speed", "local2")) { "P24 입력 또는 출력 구조 불일치" }
+                    else setOf("speed", "local2")) { localized("P24 입력 또는 출력 구조 불일치", "Unexpected P24 inputs or outputs") }
                 val mambaBytes = ByteBuffer.wrap(mambaFixture).order(ByteOrder.LITTLE_ENDIAN)
                 repeat(2) {
                     val expected = mambaBytes.float

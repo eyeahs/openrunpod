@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
 
-/** 실사용에서 생길 상황: 가만히 둠, 멈췄다 다시 달림, 센서 영점 오차가 큼, 학습 범위 밖 입력 */
+/** Exercise stationary periods, restarts, large sensor offsets and inputs outside the training range. */
 class RobustnessTest {
     private fun still(
         i: Long,
@@ -28,7 +28,7 @@ class RobustnessTest {
 
     @Test
     fun bufferStaysBoundedWhileStill() {
-        // 포드를 책상에 둔 채 연결만 해 둔 상황. 예전에는 5분에 12만 샘플이 쌓였음
+        // A connected pod left on a desk used to accumulate 120,000 samples in five minutes.
         val est = StrideEstimator()
         val rnd = Random(1)
         var max = 0
@@ -37,7 +37,7 @@ class RobustnessTest {
             max = maxOf(max, est.bufferedSamples)
         }
         assertTrue("buffer $max", max < 833 * 3)
-        // 긴 정지 구간으로 자이로 바이어스를 배움
+        // Learn gyro bias during a long stationary interval.
         assertEquals(0.01, est.gyroBias.x, 0.002)
     }
 
@@ -88,12 +88,12 @@ class RobustnessTest {
 
     @Test
     fun accelPoseDetectionToleratesLargeGyroOffset() {
-        // 자이로 영점 오차 10 °/s (사양 최대치)인 개체에서도 정지 자세를 잡아야 함
+        // Detect rest even with a gyro offset of 10 °/s, the specified maximum.
         val col = AccelPoseCollector(833.0)
         val rnd = Random(4)
         val bias = Vec3(Math.toRadians(10.0), Math.toRadians(-8.0), Math.toRadians(5.0))
         for (i in 0 until 833L * 3) col.push(still(i, rnd).acc, still(i, rnd, bias).gyro)
-        // 집어 드는 움직임: 이 구간은 평균에 섞이면 안 됨
+        // Exclude pickup motion from the average.
         repeat(300) { col.push(Vec3(3.0, 3.0, Sim.G + 3.0), bias + Vec3(1.0, 0.0, 0.0)) }
         assertEquals(1, col.poses.size)
         assertEquals("+Z", col.poses[0].face)
@@ -102,11 +102,11 @@ class RobustnessTest {
 
     @Test
     fun mlClampsOutOfRangeAuxFeatures() {
-        // 특징 0은 외삽, 특징 1(보조)은 ±4σ로 자름
+        // Extrapolate feature 0 and clamp the auxiliary feature 1 to ±4σ.
         val m =
             LinearModel(mean = doubleArrayOf(3.0, 0.0), std = doubleArrayOf(1.0, 0.01), weights = doubleArrayOf(1.0, 0.05), intercept = 3.0)
-        assertEquals(3.0 + 5.0 + 0.05 * 4, m.predict(doubleArrayOf(8.0, 0.12), clampFrom = 1), 1e-9) // 0.12는 12σ → 4σ
-        assertEquals(3.0 + 5.0 + 0.05 * 12, m.predict(doubleArrayOf(8.0, 0.12)), 1e-9) // 자르지 않으면
-        assertEquals(m.predict(doubleArrayOf(3.5, 0.02)), m.predict(doubleArrayOf(3.5, 0.02), clampFrom = 1), 1e-12) // 범위 안은 동일
+        assertEquals(3.0 + 5.0 + 0.05 * 4, m.predict(doubleArrayOf(8.0, 0.12), clampFrom = 1), 1e-9) // Clamp 0.12 from 12σ to 4σ.
+        assertEquals(3.0 + 5.0 + 0.05 * 12, m.predict(doubleArrayOf(8.0, 0.12)), 1e-9) // Without clamping
+        assertEquals(m.predict(doubleArrayOf(3.5, 0.02)), m.predict(doubleArrayOf(3.5, 0.02), clampFrom = 1), 1e-12) // Values in range are unchanged.
     }
 }

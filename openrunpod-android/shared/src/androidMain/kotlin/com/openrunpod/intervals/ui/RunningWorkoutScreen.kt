@@ -1,5 +1,7 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.intervals.workoutDisplayName
+import com.openrunpod.ui.localized
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -55,9 +57,9 @@ internal fun RunningWorkoutScreen(vm: MainViewModel, runId: String, onClose: () 
     val duration = step?.durationMs
     val remainingSeconds = duration?.let { ((it - stepElapsedMs + 999) / 1_000).coerceAtLeast(0).toInt() } ?: 0
     val countDown = when {
-        distance != null -> "남은 거리" to distanceText((distance - stepDistanceM).coerceAtLeast(0.0))
-        duration != null -> "남은 시간" to formatClock(remainingSeconds)
-        else -> "경과 시간" to formatClock((stepElapsedMs / 1_000).toInt())
+        distance != null -> localized("남은 거리", "Distance left") to distanceText((distance - stepDistanceM).coerceAtLeast(0.0))
+        duration != null -> localized("남은 시간", "Time left") to formatClock(remainingSeconds)
+        else -> localized("경과 시간", "Elapsed time") to formatClock((stepElapsedMs / 1_000).toInt())
     }
     val graphCursor = when (phase) {
         RunningSessionPhase.WARMUP -> null
@@ -118,26 +120,26 @@ internal fun RunningWorkoutScreen(vm: MainViewModel, runId: String, onClose: () 
         AlertDialog(
             onDismissRequest = { showHeartRate = false },
             text = { HeartRateConnectionSection(vm) },
-            confirmButton = { TextButton(onClick = { showHeartRate = false }) { Text("닫기") } },
+            confirmButton = { TextButton(onClick = { showHeartRate = false }) { Text(localized("닫기", "Close")) } },
         )
     }
     if (showTreadmill) {
         val settings by vm.settings.collectAsStateWithLifecycle()
         AlertDialog(
             onDismissRequest = { showTreadmill = false },
-            title = { Text("트레드밀 설정 경사") },
-            text = { LabelAdjustment("표시 경사", formatUs("%.1f%%", settings.measurement.displayGrade), 1.0, 0.5, vm::adjustGrade) },
-            confirmButton = { TextButton(onClick = { showTreadmill = false }) { Text("닫기") } },
+            title = { Text(localized("트레드밀 설정 경사", "Treadmill grade setting")) },
+            text = { LabelAdjustment(localized("표시 경사", "Displayed grade"), formatUs("%.1f%%", settings.measurement.displayGrade), 1.0, 0.5, vm::adjustGrade) },
+            confirmButton = { TextButton(onClick = { showTreadmill = false }) { Text(localized("닫기", "Close")) } },
         )
     }
 
     RunningSessionScaffold(
-        routineName = workout.name,
+        routineName = workoutDisplayName(workout.name),
         phase = phase,
         isUploading = run.busy,
         uploadError = completed?.error,
         measurementText = progress?.let {
-            "풋팟 · " + sensorMetrics(it.speedMps, it.gradePct, it.cadenceRpm) +
+            localized("풋팟 · ", "Foot pod · ") + sensorMetrics(it.speedMps, it.gradePct, it.cadenceRpm) +
                 (it.n27aMps?.let { speed -> "\nN27A · " + formatKmh((speed * 3.6).toFloat()) } ?: "")
         },
         onMeasurementClick = { showTreadmill = true },

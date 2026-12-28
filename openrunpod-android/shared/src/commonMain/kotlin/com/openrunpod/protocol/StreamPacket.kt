@@ -6,7 +6,7 @@ import com.openrunpod.algo.AccelCalibrator
 import com.openrunpod.algo.Vec3
 import kotlin.math.roundToInt
 
-/** 펌웨어 protocol.h v1과 1:1 대응 */
+/** Matches firmware protocol.h v1. */
 object PodProtocol {
     const val SERVICE_UUID = "7a6b0001-3c1e-4b7d-9a4f-6f70656e7270"
     const val STREAM_UUID = "7a6b0002-3c1e-4b7d-9a4f-6f70656e7270"
@@ -65,9 +65,9 @@ class StreamPacket(
     val flags: Int,
     val seq: Int,
     val firstSampleIndex: Long,
-    val syncTimeUs: Long, // 32-bit micros(), wrap 보정 전
+    val syncTimeUs: Long, // 32-bit micros() before wrap correction
     val syncSampleIndex: Long,
-    /** n x 6 (gx gy gz ax ay az) 원시 LSB */
+    /** n × 6 raw counts in gx, gy, gz, ax, ay, az order */
     val raw: ShortArray,
     private val accelOffsetSteps: ByteArray? = null,
 ) {
@@ -76,7 +76,7 @@ class StreamPacket(
         get() = accelOffsetSteps?.takeIf { flags and PodProtocol.FLAG_ACCEL_OFFSET_PERSISTENT != 0 }
             ?.let { AccelOffsetSteps(it[0], it[1], it[2]) }
 
-    /** 기존 6면 보정, 학습, 재생과 동일한 센서 기준의 샘플을 복원한다. */
+    /** Restore samples in the sensor frame used by six-position calibration, training and replay. */
     internal fun rawBeforeHardwareOffset(): ShortArray {
         val steps = accelOffsetSteps ?: return raw
         return raw.copyOf().apply {
@@ -127,7 +127,7 @@ class StreamPacket(
     }
 }
 
-/** 원시 LSB 6개 → 단위 변환 + 가속도계 보정. 실시간 처리와 세션 재처리가 같은 변환을 쓰도록 한 곳에 둠 */
+/** Convert six raw counts to physical units and apply the same accelerometer calibration for live and replay. */
 class ImuConverter(
     var accelCal: com.openrunpod.algo.AccelCalibration = com.openrunpod.algo.AccelCalibration.IDENTITY,
     var gyroCal: com.openrunpod.algo.GyroCalibration? = null,
@@ -151,7 +151,7 @@ class ImuConverter(
         )
     }
 
-    /** 보정 전 가속도 (6면 보정 수집용) */
+    /** Uncorrected acceleration for six-position calibration */
     fun rawAcc(
         r: ShortArray,
         o: Int,

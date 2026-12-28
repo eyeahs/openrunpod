@@ -1,5 +1,6 @@
 package com.openrunpod.intervals
 
+import com.openrunpod.ui.localized
 import com.openrunpod.data.IntervalsLapResult
 import com.openrunpod.data.IntervalsRunResult
 import com.openrunpod.data.IntervalsUploadReceipt
@@ -74,10 +75,10 @@ internal class IntervalsRunStore(private val root: File) {
             .mapNotNull { dir -> runCatching { summary(dir, athlete) }.getOrNull() }
 
     fun upload(id: String, athlete: String, send: (File, IntervalsRunResult) -> Unit) {
-        require(id.matches(Regex("[0-9]+-[a-f0-9-]+"))) { "운동 기록을 찾을 수 없습니다." }
+        require(id.matches(Regex("[0-9]+-[a-f0-9-]+"))) { localized("운동 기록을 찾을 수 없습니다.", "Workout not found.") }
         val dir = File(root, id)
         val result = summary(dir, athlete)
-        require(result.canUpload) { "운동을 시작한 계정으로 연결하세요." }
+        require(result.canUpload) { localized("운동을 시작한 계정으로 연결하세요.", "Connect the account used to start the workout.") }
         if (!result.uploaded) send(dir, result)
     }
 

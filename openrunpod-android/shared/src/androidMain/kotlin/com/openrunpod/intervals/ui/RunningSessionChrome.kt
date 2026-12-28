@@ -1,5 +1,6 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.ui.localized
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -48,7 +49,7 @@ internal fun RunningSessionActionBar(
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Text(
-                    text = "이전\nBlock",
+                    text = localized("이전 구간", "Previous"),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 2
@@ -72,8 +73,8 @@ internal fun RunningSessionActionBar(
         ) {
             Text(
                 when (phase) {
-                    RunningSessionPhase.WARMUP -> "Warmup 종료"
-                    RunningSessionPhase.BLOCK -> if (isLastBlock) "운동 마치기" else "Block 건너뛰기"
+                    RunningSessionPhase.WARMUP -> localized("웜업 종료", "End warm-up")
+                    RunningSessionPhase.BLOCK -> if (isLastBlock) localized("운동 마치기", "Finish workout") else localized("구간 건너뛰기", "Skip block")
                     RunningSessionPhase.FINISHED -> ""
                 }
             )
@@ -103,7 +104,7 @@ internal fun RunningSessionTopBar(
                 onClick = onBack,
                 enabled = isStopEnabled,
             ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "뒤로")
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = localized("뒤로", "Back"))
             }
         },
         actions = {
@@ -113,7 +114,7 @@ internal fun RunningSessionTopBar(
                     enabled = isStopEnabled,
                 ) {
                     Text(
-                        text = "Stop",
+                        text = localized("중단", "Stop"),
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
                     )

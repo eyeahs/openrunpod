@@ -23,10 +23,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 경사 추정, 가속도계 보정, 세션 재처리 (합성 데이터).
+ * Grade estimation, accelerometer calibration and session replay with synthetic data.
  *
- * 걸음 하나의 경사 노이즈가 약 0.9%라서(샘플 사이에 걸리는 급한 가속도 변화 때문) 60초 평균도 ±0.1% 흔들린다.
- * 방법이 맞는지 보는 테스트는 길게(수 분) 돌려 노이즈를 줄인다.
+ * Sharp acceleration changes between samples cause about 0.9 percentage points of noise per stride.
+ * Run for several minutes to reduce the ±0.1 percentage point variation seen in 60-second averages.
  */
 class GradeTest {
     private val g = Sim.G
@@ -37,7 +37,7 @@ class GradeTest {
         z: Double,
     ) = Vec3(x, y, z) * (g / 1000)
 
-    private val LONG = 300.0 // 초: 표준오차 약 0.045%
+    private val LONG = 300.0 // seconds, giving a standard error of about 0.045 percentage points
 
     private fun grade(
         c: Sim.Cfg,
@@ -50,7 +50,7 @@ class GradeTest {
 
     @Test
     fun trapezoidIntegrationIsUnbiased() {
-        // 합성 데이터에서 경사 추정의 편향을 검증한다.
+        // Check grade estimation bias against synthetic data.
         val zero = grade(Sim.Cfg(10 / 3.6, seconds = LONG))
         println("zero offset (trapezoid, %.0f s): %.3f%%".format(LONG, zero))
         assertEquals(0.0, zero, 0.15)
@@ -59,7 +59,7 @@ class GradeTest {
 
     @Test
     fun perStrideNoiseAndWindowError() {
-        // 표시값의 오차 막대(sePct)가 실제 흩어짐과 맞는지: 30초 창을 여러 번 만들어 비교
+        // Compare the displayed standard error (sePct) with the spread across repeated 30-second windows.
         val vals = ArrayList<Double>()
         val ses = ArrayList<Double>()
         for (seed in 1L..20L) {
@@ -77,7 +77,7 @@ class GradeTest {
 
     @Test
     fun accelBiasMakesOffsetDependOnMount() {
-        // 같은 센서(바이어스)라도 장착 각도가 바뀌면 영점이 달라짐 → 재장착 후 재영점이 필요한 이유
+        // Remounting changes the zero point even with the same sensor bias, so repeat zeroing.
         val b = mg(20.0, 0.0, 20.0)
         val a = grade(Sim.Cfg(9 / 3.6, seconds = LONG, accBias = b, mountAngle = 0.0))
         val c = grade(Sim.Cfg(9 / 3.6, seconds = LONG, accBias = b, mountAngle = 0.7))
@@ -106,17 +106,17 @@ class GradeTest {
         for (up in faces) {
             Sim.staticSamples(up, 3.0, cfg, idx, rnd).forEach { col.push(it.acc, it.gyro) }
             idx += 2499
-            // 자세 사이에 들어 옮기는 움직임
+            // Movement between stationary poses
             repeat(200) { col.push(Vec3(rnd.nextGaussian() * 3, rnd.nextGaussian() * 3, g), Vec3(1.0, 0.5, 0.0)) }
         }
         assertEquals(AccelPoseCollector.ALL_FACES.toSet(), col.faces)
         val (cal, msg) = AccelCalibrator.fit(col.poses.map { it.meanAcc })
         println(msg)
         assertNotNull(msg, cal)
-        assertEquals(0.0, (cal!!.bias - bias).norm() / g * 1000, 1.0) // 1 mg 안쪽
+        assertEquals(0.0, (cal!!.bias - bias).norm() / g * 1000, 1.0) // Within 1 mg
         assertEquals(scale.x, 1 / cal.scale.x, 1e-3)
 
-        // 보정한 가속도로 달리면 장착 방향과 무관하게 영점이 거의 0
+        // With calibrated acceleration, the running zero point should be close to zero at any mounting angle.
         for (m in listOf(0.0, 0.7)) {
             val c = Sim.Cfg(9 / 3.6, seconds = LONG, accBias = bias, accScale = scale, mountAngle = m)
             val raw = grade(c)
@@ -181,7 +181,7 @@ class GradeTest {
 
     @Test
     fun walkingGaitAndCadenceAliasing() {
-        // 걷기(긴 접지)와, 주기가 샘플 간격의 정수배인 케이던스(120 spm = 833샘플)에서도 영점이 튀지 않아야 함
+        // Check long walking contacts and cycles spanning an integer number of samples (120 spm at 833 Hz).
         for ((kmh, cad, stance) in listOf(Triple(4.0, 105.0, 0.65), Triple(6.0, 120.0, 0.55), Triple(20.0, 195.0, 0.11))) {
             val cfg = Sim.Cfg(kmh / 3.6, cadenceSpm = cad, seconds = LONG, stanceSec = stance)
             val st = Sim.strides(cfg).drop(3)
@@ -198,7 +198,7 @@ class GradeTest {
     fun replayRebuildsStridesFromRaw() {
         val dir = Files.createTempDirectory("orp_replay").toFile()
         try {
-            val odr = 863.1 // 공칭 833과 다른 실제 ODR: 재처리는 sync로 이를 찾아야 함
+            val odr = 863.1 // Replay must recover the actual ODR from sync points when it differs from the nominal 833 Hz.
             val accLsb = PodProtocol.ACC_G_PER_LSB * g
             val gyroLsb = Math.toRadians(PodProtocol.GYRO_DPS_PER_LSB)
             val seg = 40.0
@@ -228,7 +228,7 @@ class GradeTest {
                     i += 20
                 }
             }
-            // 두 번째 단계의 20~25초 구간은 "이 단계 다시"로 버린 시도라고 가정
+            // Treat seconds 20–25 of stage two as an attempt discarded by repeating the stage.
             val voidFrom = n + (20 * odr).toLong()
             val voidTo = n + (25 * odr).toLong()
             labels.append(LabelLog.voidLine(0, voidFrom, voidTo))
@@ -247,14 +247,14 @@ class GradeTest {
                 "replay: strides ${r.strides}, labeled ${r.labeled}, odr " + "%.2f".format(r.odrHz),
             )
             assertEquals(odr, r.odrHz, 0.05)
-            assertEquals("live\n", File(dir, "strides_live.csv").readText()) // 실시간 결과 보존
+            assertEquals("live\n", File(dir, "strides_live.csv").readText()) // Preserve live results.
             assertTrue(File(dir, "strides.csv").readLines().size > 50)
             val firstReplay = File(dir, "strides.csv").readText()
             SessionReplay.run(dir, AccelCalibration.IDENTITY)
             assertEquals(firstReplay, File(dir, "strides.csv").readText())
             assertEquals("live\n", File(dir, "strides_live.csv").readText())
 
-            // 무효 구간의 걸음은 라벨 없음, 그 앞뒤는 라벨 있음
+            // Only strides inside the void interval should lose their labels.
             val rows =
                 com.openrunpod.data.StrideCsv
                     .read(dir)
@@ -262,7 +262,7 @@ class GradeTest {
             assertTrue(inVoid.size >= 5 && inVoid.all { it.second == null && it.third == null })
             assertTrue(rows.any { it.first.endIndex > voidTo && it.second != null })
 
-            // 실시간 기록처럼 무효 구간에도 라벨이 적힌 파일 → 읽을 때 걸러지고, blankVoidLabels가 파일에서도 지움
+            // Live files can contain voided labels. Filter them on read and clear them on disk with blankVoidLabels.
             val stale = File(dir, "strides.csv").readLines().toMutableList()
             val k = stale.indexOfFirst { it.split(',')[1].toLongOrNull()?.let { e -> e in voidFrom..voidTo } == true }
             stale[k] =

@@ -1,292 +1,295 @@
-# OpenRunPod Android
+# OpenRunPod for Android
 
-XIAO 펌웨어(protocol v1)의 원시 IMU 스트림으로 속도, 경사, 케이던스와 러닝 다이내믹스를 추정합니다.
-펌웨어는 `../xiao` (빌드·올리기·점검 순서는 그쪽 README). 패킷 형식은 양쪽이 같은 골든 파일로 검증합니다 (`ProtocolGoldenTest`).
+**English** · [한국어](README.ko.md) · [Project overview](../README.md)
 
-| 표시 | 방법 |
-|---|---|
-| 속도 | P66 (P24 기반 속도에 주파수 대역별 특징과 주기별 추세를 반영) |
-| 경사 | E23-B4 |
-| 걸음 수·케이던스·GCT | 걸음 검출 및 ZUPT 분석 |
+OpenRunPod estimates treadmill speed, grade, cadence and running dynamics from the raw IMU stream sent by a shoe-mounted XIAO nRF52840 Sense. The app and firmware share protocol v1 test fixtures. The Android test `ProtocolGoldenTest` checks that both sides read the same packet fields.
 
-## 빌드
-Android Studio에서 이 `openrunpod-android/` 폴더를 열고 `app` 모듈을 실행합니다. minSdk 31 (Android 12+).
-Kotlin Multiplatform의 타깃은 Android입니다.
+| Reading | Method |
+| --- | --- |
+| Speed | P66 combines a P24 speed estimate with frequency-band features and stride-level trends |
+| Grade | E23-B4 |
+| Step count, cadence and ground contact time (GCT) | Stride detection and zero-velocity updates (ZUPT) |
 
-- `shared/src/commonMain`에는 Compose 화면, IMU 패킷 해석, 보정·걸음 계산, ML 학습과 추론을 둡니다.
-- `shared/src/androidMain`은 BLE, 휴대폰 센서, 백그라운드 서비스, 기록 저장 및 FIT 내보내기를 연결합니다.
-- `app` 모듈은 Android 매니페스트와 APK 패키징을 담당합니다.
+## Build and run
 
-APK 빌드는 `./gradlew :app:assembleDebug`, 단위 테스트는 `./gradlew :shared:testDebugUnitTest`로 실행합니다.
+Open `openrunpod-android/` in Android Studio and run the `app` module on a phone running Android 12 or later (API 31+). The Kotlin Multiplatform project currently targets Android. For board setup, see the [firmware build, flashing and diagnostics guide](../xiao/README.md).
 
-## USB로 포드 연결
+Run the following commands from `openrunpod-android/`.
 
-USB 지원 펌웨어를 올린 XIAO nRF52840 Sense를 데이터 전송이 되는 케이블로 Android 휴대폰에 연결합니다.
-휴대폰은 USB 호스트(OTG)를 지원해야 합니다. **Ready → USB로 포드 연결**을 누르고 USB 접근을 허용합니다.
-6축 데이터가 들어오면 **USB 연결됨**이 표시됩니다. 측정, 원시 기록, ML 학습과 포드 보정은 BLE 연결과 같은 화면에서 사용할 수 있습니다.
-포드 전송 방식은 한 번에 하나입니다. 연결 방식을 바꿀 때는 **포드 해제**를 먼저 누릅니다.
-포드를 BLE 또는 USB로 연결하면 **실시간 모니터링**, 트레드밀 학습을 열 수 있습니다.
-포드 연결 없이도 **ML학습 → 기록**에서 저장된 6축 ML 학습 기록을 볼 수 있습니다. 러닝 기록은 포드 연결 없이도 **활동 → 기록**에서 열 수 있고, 수평계는 **기타**에서 엽니다.
+```sh
+./gradlew :app:assembleDebug
+./gradlew :shared:testDebugUnitTest
+```
 
-## 백그라운드 실행
+- `shared/src/commonMain` contains Compose screens, packet decoding, calibration, stride analysis and ML logic.
+- `shared/src/androidMain` connects Android BLE, phone sensors, background services, recording, on-device ML and FIT export.
+- `app` supplies the Android manifest and packages the APK.
 
-연결과 기록은 `connectedDevice` 포그라운드 서비스에서 유지합니다.
-다른 앱으로 이동하거나 화면을 꺼도 포드 데이터 수신과 기록이 계속 실행됩니다.
-진행 중에는 부분 WakeLock을 사용하고, 알림을 누르면 측정 화면으로 돌아옵니다.
-알림에는 현재 측정에 사용 중인 속도, 경사, 케이던스, 기록 상태를 표시합니다.
-펼치면 걸음 수, 패킷 유실과 연결 상태를 함께 볼 수 있습니다.
-측정값은 최대 초당 한 번 조용히 갱신하며, 연결이 끊기면 이전 측정값 대신 `—`를 표시합니다.
-Android 13 이상에서 알림 권한을 요청하며, 거부해도 서비스는 실행됩니다.
-연결 해제 후에도 기록 중이면 계속 실행하고, 모든 작업을 마치면 서비스와 WakeLock을 정리합니다.
-최근 앱 목록에서 화면을 제거해도 작업은 유지됩니다. 시스템의 앱 강제 종료, 기기 재부팅,
-메모리 부족이나 제조사 배터리 정책에 따른 프로세스 종료까지 막거나 종료된 세션을 자동 복원하지는 않습니다.
+## Connect the pod
 
-기기 확인 순서:
-1. 포드 연결 → 활동 → 인터벌 → 인터벌 시작 → 다른 앱에서 2분 이상 대기 → 복귀해 걸음 수와 기록 증가 확인.
-2. 화면을 끄고 2분 이상 대기한 뒤 복귀해 `raw.csv` 타임스탬프·패킷 유실 확인.
-3. 최근 앱에서 제거한 뒤 알림으로 복귀해 같은 기록 세션인지 확인.
-4. 기록 종료와 연결 해제 후 실행 알림이 사라지는지 확인.
-5. Android 13 이상에서 알림 권한을 거부한 상태로 1~3을 반복.
-6. 알림을 접고 펼쳐 측정 화면과 속도·경사·케이던스가 일치하는지 확인하고,
-   포드 연결이 끊기면 이전 측정값이 숨겨지고 재연결 상태가 표시되는지 확인.
+The app follows the phone language and supports English and Korean. On Android 13 and later, you can also choose the app language in Android settings. See [Quick Start](../README.md#quick-start) for the first workout.
 
-## 사용 흐름
+- **Bluetooth** — Under **Devices → Connections**, tap **Connect via BLE** (BLE로 포드 연결). Check for six axes of incoming sensor data.
+- **USB** — Flash USB-capable firmware, then use a data cable to connect the XIAO to an Android phone with USB host (OTG) support. Under **Devices → Connections**, tap **Connect via USB** (USB로 포드 연결) and grant USB access. The connected status (USB 연결됨) appears when samples arrive.
 
-- **ML → 실시간 모니터링**에서 속도, 경사, 케이던스, 활동 분류와 심박을 확인합니다.
-- **Ready**에서 포드·심박계를 연결하고 트레드밀 0% 기본 각도를 설정합니다.
-- 러닝은 **Intervals**에서 예정 워크아웃을 실행하거나 **활동 → 인터벌**에서 기록합니다.
-- 계단과 스텝밀은 **활동 → 계단 활동**에서 기록합니다. 계단 동작이 학습된 상태에서 계단 방향과 케이던스를 실시간으로 표시합니다.
+Both connections support live readings, raw recording, ML training and pod calibration. To switch transports, first tap **Disconnect** (포드 해제).
 
-### 트레드밀 속도와 경사 추정
-
-앱에 포함된 P66과 E23-B4는 연속 8초 IMU를 사용해 속도와 설정 경사를 추정합니다. 800Hz대 원시 입력은 실제 시간에 따라 초당 416개 셀로 집계하며 포화 마스크 6채널을 함께 입력합니다. 두 모델은 연속 8초가 확보된 뒤 1초마다 갱신됩니다.
-
-새 트레드밀 프로그램과 로컬 인터벌의 기록에는 P66 속도와 E23-B4 경사를 사용합니다. FIT 경사는 벨트 기본 각도에 해당하는 경사를 더해 기록합니다. Intervals.icu 업로드에도 이 FIT를 사용합니다.
-
-P24는 같은 발의 저동작 지지점 사이를 적분한 이동 거리를 주기별 TCN과 Ridge로 각각 보정합니다. 원래 검출기가 두 주기를 확보하지 못하면 저동작 후보를 추가 탐색해 0.43~1.35초 주기를 확인합니다. 기본 경로(P07)와 세 경로의 신뢰도 가중 결합(P08)을 평균하고, 원래 검출한 주기 6개 이상에서 측정한 속도 변화와 최근 2초·4초 속도 차이를 이용해 보정합니다. 전환 감지기는 첫 2초와 마지막 2초의 IMU 통계 차이를 사용합니다. 이력 보정에는 현재 창을 포함해 겹치지 않는 최대 7개의 8초 IMU 요약을 사용합니다. 입력이 끊기면 요약을 초기화하고, 보조 검출 후에도 유효 주기가 2개 미만이면 이력 보정 속도에서 전환 보정을 적용합니다. 이 결과와 최근 2초 속도를 P66에 전달합니다.
-
-P66은 주파수 대역별 GRU와 주기별 속도 추세를 이용합니다. 8초 창의 전반과 후반에 각각 완전한 주기가 있고 합계 5개 이상이면 추세의 신뢰도를 평가합니다. 부족하면 두 구간의 속도 변화 추정값을 사용합니다. 보정은 최근 2초 속도 방향으로 최대 0.8 km/h입니다. PC와 휴대폰에서 재학습할 때 P24와 경사 모델을 갱신하고 P66 보정층은 12월 23일 평가용으로 학습한 시드 42 가중치를 유지합니다. 날짜별 평가에서는 평가일 이하의 가장 최근 평가 분할과 해당 시드의 보정층을 사용합니다. 휴대폰 재학습은 P24와 경사 모델을 갱신하며 P66의 추가 보정층은 내장 가중치를 유지합니다.
-
-앱은 `mamba-speed.onnx`와 `p66.onnx`를 함께 로드합니다. manifest schema 6과 휴대폰 학습 layout revision 4를 사용합니다. 이전 모델 파일은 보존하고 내장 P66으로 전환합니다.
-
-### ML 모델 관리
-
-**ML → ML**에서 현재 속도·경사 모델 이름과 ONNX 크기, 구조 설명을 확인할 수 있습니다. **완전 재학습**과 **최근 데이터 추가 학습**은 휴대폰의 ONNX Runtime에서 실행하며 USB 연결이나 PC 학습 서버, 네트워크가 필요 없습니다.
-
-완전 재학습은 두 모델의 학습 대상 가중치를 초기화하고 완료된 승인 정속 학습 및 안정된 로컬 인터벌의 8초 IMU 학습창을 사용합니다. 최근 학습은 현재 가중치에서 시작해 최근 기록일 기준 4일 이내 자료와 이전 자료의 일부를 사용합니다. 휴대폰에서는 P24 속도와 E23-B4 경사 출력에 Smooth L1 손실과 Adam 역전파 학습을 적용합니다.
-
-학습은 WorkManager의 포그라운드 작업으로 실행됩니다. 다른 화면으로 이동하거나 화면을 꺼도 진행되며, ML 화면 및 지속 알림에서 현재 단계와 진행률을 확인하거나 취소할 수 있습니다. 학습 결과의 추론과 파일 검증을 마친 뒤 새 모델을 적용합니다. 운동 중에는 종료 후 적용합니다. 프로세스가 종료되면 WorkManager가 작업을 처음부터 다시 실행할 수 있습니다.
-
-앱에는 모델 구조, 역전파 ONNX 그래프 및 초기 가중치가 포함되어 있습니다. APK 빌드와 휴대폰 재학습에는 Python이 필요 없습니다.
-
-휴대폰에서는 속도 백본과 P24 보정층을 하나의 역전파 그래프로 함께 학습합니다. 완전 재학습 시 승인 학습창의 원래 검출 주기로 Ridge 계수와 주기 통계를 계산하고 세 경로의 예측차도 표준화합니다. 추가 학습은 기존 통계와 Ridge 계수를 유지합니다. 전환 감지기에는 같은 날짜의 속도 차이가 1 km/h 이상인 학습창 쌍을 사용합니다. 짝이 없으면 완전 재학습에서는 전환 감지기를 끄고, 추가 학습에서는 기존 감지기를 유지합니다. 비활성 모델에 새 짝이 생기면 감지기 통계를 다시 계산합니다. 속도 손실은 설정 속도별 빈도의 역제곱근을 반영한 Smooth L1이며, 휴대폰에서는 기존 배치 기반 Adam을 사용합니다. P24 완전 재학습에는 원래 검출기로 유효 주기 2개 이상을 확인한 창이 하나 이상 필요합니다.
-
-### 트레드밀 런닝 학습
-
-**ML학습 → 트레드밀 런닝 학습**은 이전 학습 기록의 속도·경사 분포를 반영해 다음 운동 조건을 자동으로 구성합니다. 기본 12분이며 10·15·20·30·40·50분도 선택할 수 있고 장착 발과 후반 스트라이드 실행 여부를 설정합니다. 초반에는 3–5 km/h 걷기를 여러 경사에서 수행합니다. 스트라이드는 0–1% 경사에서 30초 동안 진행하며, 속도를 직접 입력하거나 자동 설정(완화 13.6–13.9 km/h, 일반 14.0–14.3 km/h)을 선택할 수 있습니다. 시작 전 표시된 시간, 목표 속도와 경사를 확인하고 트레드밀을 직접 조작합니다. 각 구간의 처음 15초는 설정 조절 시간이며 유효 학습 구간을 저장합니다. 준비 중 목표 속도 아래의 걷기·달리기 표시를 눌러 동작을 변경할 수 있습니다. 중단 메뉴의 계속은 운동을 유지하고, 저장은 수행한 구간과 전체 활동을 보관하며, 삭제는 이번 프로그램에서 생성된 결과를 지웁니다.
-
-**ML학습 → 트레드밀 걷기 학습**은 걷기 기록을 반영해 10분 또는 12분 동안 30초씩 속도와 경사를 번갈아 조절합니다. 기본 시간은 12분이며 목표 속도는 3.0–5.9 km/h입니다.
-
-## 기록 중 발 궤적과 심박
-
-ML → 실시간 모니터링에서 기록 중이면 발 궤적과 최근 2분 심박 그래프를 자동 표시합니다.
-발 궤적은 최근 8걸음의 벨트 기준 옆면 추정이며 최신 지점은 밝은 빨강, 오래된 지점은 검정입니다.
-각 걸음의 전진 방향을 맞춰 겹쳐 그리므로 절대 방위나 방 안에서의 이동 경로를 나타내지는 않습니다.
-ZUPT 드리프트 보정이 끝나는 걸음 확정 시점마다 갱신하고 멈춤·연결 해제 시 이전 궤적을 비웁니다.
-
-**심박계 연결** → 검색 목록에서 기기를 선택합니다. [표준 BLE Heart Rate Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/HRS_v1.0/out/en/index-en.html)(0x180D)를 지원하는 심박계가 대상입니다.
-포드와 심박계를 동시에 연결하며, 연결이 끊기면 선택한 심박계에 최대 3회 재연결합니다.
-심박 수신이 5초 넘게 없거나 접촉 불량이면 현재 값은 `—`, 그래프는 빈 구간으로 표시합니다.
-심박은 기록 폴더의 `heart_rate.csv`에 시각(ms), 기록 시작 후 경과 시간(ms), bpm, 접촉 상태로 저장됩니다.
-
-## Intervals.icu 연결과 직접 업로드
-
-**활동 → 기록 → 기록 관리 → Intervals.icu 업로드**를 누릅니다. 계정이 연결되어 있지 않으면 Intervals.icu 연결 화면에서 로그인한 뒤 기록으로 돌아와 업로드합니다.
-IntervalsGym의 OAuth 로그인/state 검증과 multipart 업로드 방식을 재사용하며, 같은 OAuth 클라이언트 ID와 시크릿을 사용합니다.
-따라서 Intervals.icu의 권한 화면과 연결 앱 목록에는 기존 등록 앱인 **IntervalsGym**으로 표시됩니다.
-토큰과 로그인 요청 state는 OpenRunPod의 앱 전용 설정에 별도로 보관합니다.
-현재 연결 계정에 업로드를 마친 기록은 상태를 저장해 반복 업로드하지 않습니다.
-업로드 실패 시 로컬 기록은 유지하며 인증 만료/권한 오류는 다시 연결해 처리합니다.
-
-빌드 설정은 기본적으로 `../../private_settings/intervalsgym_oauth.properties`(Android 프로젝트 기준)를 읽습니다.
-키값을 저장소에 복사하지 않습니다. 다른 경로는 `-Popenrunpod.oauth.properties=<경로>`로 지정할 수 있습니다.
-설정 파일의 `intervals.clientId`, `intervals.clientSecret`, `intervals.redirectScheme`, `intervals.redirectHost`를 사용합니다.
-같은 등록 콜백 주소를 두 앱이 사용하므로 로그인 후 Android 앱 선택 화면이 나오면 **OpenRunPod**를 고릅니다.
-업로드 식별자는 `openrunpod-<세션ID>`로 IntervalsGym에서 올린 활동과 구분합니다.
-
-## Intervals.icu용 FIT 내보내기
-
-기록을 종료한 뒤 **기록 → FIT 파일 저장**을 누르고 저장 위치를 고릅니다.
-생성한 `.fit` 파일을 Intervals.icu에서 가져올 수 있고, 연결된 계정에는 기록의 **Intervals.icu 업로드**로 직접 보낼 수 있습니다.
-공식 Garmin FIT SDK로 러닝/트레드밀 활동, 타이머 시작·종료, 랩·세션 요약, 초 단위 시계열을 기록하고 CRC를 검증합니다.
-
-| 지표 | 파일에 기록하는 값 |
-|---|---|
-| Stride | 한 발의 전체 주기 이동 거리(m), `stride_length_m` 개발자 필드 |
-| Step length | 양발 대칭을 가정한 Stride/2, 표준 `step_length`(mm) |
-| Cadence | 앱은 양발 spm. FIT `cadence`에는 한 발 cycles/min(앱 값의 절반)과 소수 부분을 기록 |
-| Pace/km | ZUPT 속도를 표준 speed로 기록. 페이스(s/km)도 `pace_seconds_per_km`에 보존 |
-| GCT | 저에너지 접지 구간으로 추정한 시간(ms). 표준 `stance_time` 및 `gct_estimate_ms` |
-| 발 수직 이동 폭 | 벨트 경사 성분을 제거한 발 궤적의 높이 차이, `foot_vertical_excursion`(mm) |
-| 발 수직 이동 비율 | 위 이동 폭 ÷ 추정 step length × 100, `foot_vertical_ratio`(%) |
-| Heart rate | 표준 `heart_rate`(bpm), 접촉 불량·5초 이상 수신 끊김은 값 없음 |
-| 경사 | 풋팟 ML 경사(%)를 우선 사용하고, ML 값이 없으면 IMU 측정 경사를 사용. 표준 `grade` 및 `footpod_grade_pct`에 기록 |
-
-발 궤적에서 얻는 수직 이동은 몸통의 vertical oscillation과 다르므로 표준 `vertical_oscillation`과 `vertical_ratio`에 대입하지 않습니다.
-GCT는 발 구름·충격 구간까지 정확히 포함하는지 실측 검증이 필요한 추정값입니다.
-속도·거리는 기록 당시의 ZUPT 원본 기준이고 보정/ML 속도나 트레드밀 라벨 속도로 바꾸지 않습니다.
-새 `running_metrics.csv`는 기록 당시 결과를 보존하며 `strides.csv` 재처리와 별도로 유지합니다.
-기존 기록은 사용 가능한 보폭·케이던스·속도를 샘플 인덱스 기반 시간축으로 내보내고, 없던 GCT·수직 지표·심박을 생성하지 않습니다.
-개발자 필드를 그래프로 보려면 Intervals.icu의 [Custom activity streams](https://forum.intervals.icu/t/custom-activity-streams/44237)에서 위 필드 이름을 등록할 수 있습니다.
-
-## 러닝 기록
-
-트레드밀 프로그램과 Intervals 러닝 워크아웃의 풋팟 원시 기록은 앱 전용 저장 공간에 저장됩니다.
-**활동 → 기록결과**에서 최신 기록부터 목록과 걸음 수·라벨 속도·경사를 볼 수 있습니다.
-**이름 변경**으로 1~80자의 표시 이름을 저장할 수 있으며 앱을 다시 열어도 유지됩니다.
-표시 이름은 `name.txt`에 저장하고 세션 폴더 ID는 유지하므로 기존 학습·재처리에 영향을 주지 않습니다.
-기존 기록은 이름을 바꾸기 전까지 세션 ID를 표시합니다.
-재처리와 삭제도 기록 탭에서 실행하며, 기록 중인 세션은 재처리하거나 삭제할 수 없습니다.
-
-## 경사
-ML → 실시간 모니터링의 **측정 속도** 카드에 경사와 활동 분류를 표시합니다. IMU 경사는 최근 30초 걸음의 Σ수직 이동 ÷ Σ수평 이동 × 100.
-
-### 휴대폰 수평계
-**수평계** 탭은 포드 연결 없이 휴대폰의 중력 센서(없으면 가속도계)를 사용합니다.
-휴대폰을 바닥에 눕히면 가로·세로 두 축을, 옆면으로 세우면 받친 면 방향의 한 축을 자동 표시합니다.
-각도(°)와 경사율(`tan(각도) × 100`, %)을 함께 보여주며 화면 회전에 맞춰 축을 바꿉니다.
-기포가 중앙에 있고 각도가 ±0.2° 이내이면 초록색입니다. 기포 표시 범위는 ±10°이고 숫자는 실제 측정값입니다.
-
-평평한 기준면에서 1초 이상 가만히 둔 뒤 **현재 자세 보정** 또는 **이 면의 한 축 보정**을 누릅니다.
-앞면·뒷면·네 옆면의 영점은 각각 저장됩니다. 옆면에서는 해당 면의 한 축만 보정하며 다른 면에는 적용하지 않습니다.
-보정값은 재실행 후에도 유지되고 화면 회전에도 같은 물리적 면을 따라갑니다. **이 면 초기화**로 현재 면만 해제합니다.
-움직이거나 센서 수신이 끊기면 보정을 사용할 수 없고, 탭을 떠나거나 앱이 백그라운드로 가면 센서 구독을 해제합니다.
-이 보정은 휴대폰 수평계 전용이며 포드의 가속도계 보정과 별개입니다.
-
-### Intervals 주간 운동
-
-Intervals 탭에서 계정을 연결하면 날짜별로 주간 예정 운동과 완료 활동을 볼 수 있습니다. 러닝과 라이딩 카드의 Workout 그래프는 계획을 표시하며, 러닝 그래프의 세로축은 목표 속도입니다. 기존 연결에 캘린더 읽기 권한이 없으면 탭에서 다시 연결하세요. 예정 러닝을 열고 **운동 시작**을 누르면 별도의 러닝 화면이 열립니다. **Warmup 종료**로 본 운동을 시작하며 구간은 경과 시간이나 풋팟 거리로 진행됩니다. 운동 화면에서 이전 구간으로 돌아가거나 현재 구간을 건너뛸 수 있습니다.
-
-Android 설정에서 **다른 앱 위에 표시**를 허용하면 앱을 백그라운드로 보냈을 때 Floating UI가 표시됩니다. 창을 드래그해 옮길 수 있습니다. 창 본문을 누르면 운동 화면으로 돌아가고, 하단 버튼으로 워밍업이나 구간을 건너뛰거나 마지막 구간을 저장할 수 있습니다.
-
-완료한 운동은 기기에 저장한 뒤 Intervals.icu로 자동 업로드합니다. 실패한 업로드는 Intervals 주간 운동의 완료 결과에서 다시 시도할 수 있습니다. 실제로 수행한 워크아웃 블록마다 FIT에 이름이 연결된 랩을 저장하고, 업로드 후 Intervals.icu 분석 구간에도 같은 블록 경계를 적용합니다. FIT에는 풋팟 6축 모델이 출력한 속도·경사·한 발 케이던스가 들어갑니다. 풋팟 측정이 없는 구간은 해당 필드를 비워 둡니다. 계획값은 운동 화면의 목표로만 표시합니다.
-
-로컬 인터벌의 **운동 학습 추가**에서는 기록된 목표 속도와 확인된 설정 경사를 레이블로 사용합니다. 시작 후 최소 20초(큰 속도 변경은 기존 추가 안정화 시간 적용), 종료 전 5초를 제외합니다. 기존 모델의 운동 중 기록된 출력으로 연속 8초 후보를 검사하며, 속도 범위 1 km/h 이하와 경사 범위 1%p 이하, 출력 공백 2초 이하를 초기 안정성 기준으로 적용합니다. 출력이 누락되거나 급격히 변하는 후보는 제외합니다. 예측의 절대 오차는 채택 기준에 넣지 않습니다. 기존 속도·경사별 학습량 상한과 블록 균형 샘플링을 적용합니다.
+The app opens **Devices → Connections** when disconnected and **Live** when connected. Connect a pod for treadmill programs. You can check **Training → Models**, browse **History → Activities** and **History → Training records**, or use **Devices → Level** without a pod.
 
 
-풋팟 경사는 FIT 기본 경사 필드와 사용자 정의 `footpod_grade_pct` 필드에 저장됩니다. Intervals.icu 차트에서 풋팟 경사를 보려면 [Custom Streams](https://forum.intervals.icu/t/custom-activity-streams/44237)에서 이 FIT 필드를 선택할 수 있습니다.
+## Background recording
 
-### 계단 활동
+A `connectedDevice` foreground service keeps the connection and recording alive when you switch apps or turn off the screen. A partial wake lock keeps IMU processing active. Tapping the notification returns to the measurement screen.
 
-**활동 → 계단 활동** 또는 **Intervals → 계단 활동**에서 시작하고 **종료 및 저장**을 누릅니다.
-시간과 수신된 심박을 저장하며, 분류된 계단 오르기와 내리기는 FIT의
-`footpod_stair_direction` 필드에 각각 1과 2로 저장합니다.
-**실제 계단**에서는 학습한 계단 방향과 같은 발의 연속 착지 사이 수직 변위를 사용해
-누적 상승고와 하강고를 추정합니다. 두 값은 활동 기록과 FIT의 총 상승·하강 필드에 저장합니다.
-**스텝밀**은 운동 시간·심박·동작을 기록하며 높이 추정을 사용하지 않습니다.
-Intervals.icu 계정이 연결되어 있으면 StairStepper 활동으로 바로 업로드합니다.
-연결 없이 저장한 운동은 계단 활동 목록에서 계정 연결 후 올릴 수 있습니다.
+The notification shows speed, grade, cadence and recording status. Expand it to see step count, packet loss and connection status. Readings update silently at most once per second. A disconnect replaces stale values with `—`. On Android 13 and later, the service can run even if you decline notification permission.
 
-### 트레드밀 0% 기본 각도
+The service continues recording across a disconnect and releases the wake lock when all work ends. Removing the app from Recents leaves the service running. A force stop, reboot, low-memory kill or vendor battery policy can terminate the process. After a process kill, start a new recording manually.
 
-트레드밀 표시를 0%로 맞춘 뒤 휴대폰 수평계로 벨트 중앙 각도를 잽니다.
-**Ready**에서 **기본 벨트 각도**를 도(°) 단위로 입력합니다.
-앱은 `tan(각도) × 100`을 표시 경사에 더해 경사 라벨을 계산합니다.
-예를 들어 +0.5°를 입력하면 경사 라벨에 약 +0.87%p가 더해집니다.
+### Check background operation on a phone
 
-### 자동 정지 학습
+1. Connect the pod and start an interval under **Workout → Intervals**. Switch apps for at least two minutes. On return, check that the step count and recording have advanced.
+2. Turn off the screen for at least two minutes. Check timestamps in `raw.csv` and the packet loss count.
+3. Remove the app from Recents and return through its notification. Check the session ID.
+4. Finish recording and disconnect. The ongoing notification should disappear.
+5. On Android 13 or later, repeat steps 1–3 with notification permission denied. Reopen the app from the launcher if the notification is hidden.
+6. Compare the collapsed and expanded readings with the measurement screen. Disconnect the pod and check that old readings disappear and the reconnection status appears.
 
-프로그램 학습을 시작하면 먼저 벨트를 멈춘 상태에서 연속 10초의 정지 신호를 수집합니다. 움직이면 연속 정지 시간이 초기화됩니다. 30초 내 정지 학습을 완료하지 못하면 학습을 종료하고 다시 시작할 수 있습니다. 정지 학습 구간은 프로그램 동작 기록에 포함되지 않습니다.
+## Workouts and live readings
 
-이전 버전에서 수집한 야외 기록과 `motion-training/`의 원시 기록은 보관되며, 기존 동작 분류 데이터는 계단 활동과 트레드밀 측정에서 활용됩니다.
+- Use **Devices → Connections** to connect the pod and heart rate monitor and set the belt angle at 0% incline.
+- Open **Live** to see speed, grade, cadence, activity classification and heart rate.
+- Start a scheduled run in **Workout → Intervals.icu** or record a local workout under **Workout → Intervals**.
+- Use **Workout → Stairs** for stairs and stepmills. A model trained on stair motion can display direction and cadence live.
 
-### 오프라인 IMU 비교
+### Treadmill speed and grade
 
-**ML학습 → 기록**에서 선택한 운동의 속도·경사·한 발 케이던스를 재생합니다. 트레드밀 속도는 P66, 경사는 E23-B4 모델로 다시 추정합니다.
-속도와 경사 재생에는 최근 8초의 6축 IMU 및 포화 마스크를 사용합니다. 경사는 녹화 당시의 기본 벨트 각도를 반영합니다. 케이던스와 러닝 다이내믹스는 걸음 분석으로 계산하며, 저장된 기록은 후속 오프라인 학습에 사용할 수 있습니다.
+P66 and E23-B4 start after eight continuous seconds of IMU data and update once per second. The app aggregates the roughly 833 Hz stream into 416 time-weighted cells per second and supplies six channels of saturation masks alongside the six sensor axes.
 
-이전 착지 분류기의 추정 라벨 재현과 ZUPT 속도 보정은 오프라인 도구로 평가할 수 있습니다.
+Treadmill programs and local intervals record P66 speed and E23-B4 grade. The FIT grade includes the slope corresponding to the belt's base angle. Intervals.icu uploads use this FIT file.
+
+**P24 baseline.** The app integrates motion between low-motion stance points on the same foot. A temporal convolutional network (TCN) and ridge regression each correct the distance estimate per stride. If the primary detector finds fewer than two cycles, a second pass searches for cycles lasting 0.43–1.35 seconds.
+
+P24 averages the baseline path (P07) and a confidence-weighted combination of three paths (P08). It adjusts that estimate using the difference between recent two- and four-second speeds and, with at least six primary cycles, the observed speed change across cycles. A transition detector compares IMU statistics from the first and last two seconds. History correction uses up to seven non-overlapping eight-second summaries, including the current window. A data gap clears the history. If the second pass still yields fewer than two valid cycles, transition correction uses the history-based speed.
+
+**P66 correction.** P66 receives the P24 estimate and the recent two-second speed. It combines frequency-specific gated recurrent units (GRUs) with stride-level speed trends. When each half of the window has a complete cycle and at least five cycles qualify in total, P66 assesses confidence in the trend. With less coverage, it estimates speed change between the two halves. The correction moves toward the two-second estimate by at most 0.8 km/h.
+
+The app loads `mamba-speed.onnx` and `p66.onnx` together using manifest schema 6 and phone training layout revision 4. It preserves older model files when switching to the bundled P66 model. Retraining updates the P24 and grade weights while keeping the bundled P66 correction fixed. The correction uses seed 42 from the December 23 evaluation split. Historical evaluations use the most recent eligible split on or before the evaluation date and the corresponding seed.
+
+### Manage models
+
+Open **Training → Models** to see the model names, ONNX sizes and architecture diagram. Both training modes run locally in ONNX Runtime. The APK bundles the training graphs, gradient graphs and initial weights. A phone can retrain offline. Building the APK and retraining on the phone require no Python installation.
+
+| Mode | Data and initialization |
+| --- | --- |
+| Full retraining (완전 재학습) | Resets trainable weights and uses approved eight-second windows from completed steady-state sessions and stable local intervals. |
+| Train on recent data (최근 데이터 추가 학습) | Starts with current weights and combines the latest four days of recordings, measured from the most recent recording date, with a sample of older data. |
+
+The Models screen counts usable eight-second windows for each recorded speed and grade. It shows what each training mode still needs. You can focus on settings you actually use.
+
+After an update, open **Training → Models** once you have new training records. The app compares the previous and current models on the same eligible windows recorded after the update. Lower mean absolute error (MAE) means closer agreement with the treadmill settings. Speed error is in km/h and grade error is in percentage points. These windows remain eligible for retraining. No separate validation workout is required.
+
+WorkManager runs training as a foreground job. Follow progress or cancel from the Models screen or ongoing notification, even after switching apps. Training continues with the screen off. The app verifies the files and runs inference before activating a new model. During a workout, activation waits until the workout ends. WorkManager may restart training from the beginning after process death.
+
+The phone trains the speed backbone and P24 correction layers together. Both P24 speed and E23-B4 grade use Smooth L1 loss and batched Adam updates. Speed loss weights each treadmill setting by the inverse square root of its frequency.
+
+Full retraining estimates ridge coefficients and cycle statistics from primary detections and standardizes prediction differences between the three paths. It requires at least one window with two valid primary cycles. Incremental updates reuse the existing statistics and ridge coefficients.
+
+The transition detector trains on pairs of windows from the same day whose speeds differ by at least 1 km/h. Without suitable pairs, full retraining disables the detector and incremental training retains its current state. New pairs allow the app to recompute the statistics of a disabled detector.
+
+### Collect treadmill training data
+
+Under **Training**, select a program and the foot wearing the pod. Review the planned durations, speeds and inclines. You control the treadmill manually. When the screen border flashes, adjust the setting highlighted in red.
+
+- **Training → Running** uses earlier speed and incline coverage to plan the session. The default is 12 minutes. Other durations are 10, 15, 20, 30, 40 and 50 minutes. The program starts with walking at 3–5 km/h on several grades. Optional 30-second strides near the end use 0–1% grade. Choose a speed manually or use automatic selection, 13.6–13.9 km/h for the easier option or 14.0–14.3 km/h for the regular option. The first 15 seconds of each block allow for treadmill adjustments. During preparation, tap the walking or running label below the target speed to change the activity.
+- **Training → Walking** uses previous walking sessions to plan a 10- or 12-minute workout. It defaults to 12 minutes, targets 3.0–5.9 km/h and alternates speed and incline adjustments in 30-second blocks.
+
+The running program collects training data while you exercise. Use it as a short workout or as a warm-up, then start **Workout → Intervals** to collect steady segments at faster speeds.
+
+The stop menu lets you continue, save the completed blocks and activity, or delete the results created by the current program.
+
+## Live readings and heart rate
+
+**Live** puts speed above pace, grade, heart rate and cadence. It shows the initial eight-second collection period and reports signal loss. Tap **Show details** for activity classification, step count, sample rate and packet loss. The two-minute heart rate chart is under **Devices → Connections**.
+
+Tap **Connect heart rate monitor** (심박계 연결) and choose a device supporting the [Bluetooth Heart Rate Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/HRS_v1.0/out/en/index-en.html) (`0x180D`). The monitor and pod can connect simultaneously. After a disconnect the app retries the selected monitor up to three times.
+
+Poor contact or a gap of more than five seconds produces a blank chart interval and a `—` reading. The session's `heart_rate.csv` stores reception time and elapsed time in milliseconds, bpm and contact status.
+
+## Connect to Intervals.icu
+
+Under **History → Activities**, select **Manage** (기록 관리) and **Upload to Intervals.icu** (Intervals.icu 업로드). If prompted, sign in and return to the recording to upload it.
+
+OpenRunPod reuses IntervalsGym's OAuth client, state validation and multipart upload flow. With that client, the authorization screen and list of connected apps show **IntervalsGym**. OpenRunPod stores its tokens and pending OAuth state in its own app preferences. If Android asks which app should handle the shared callback, choose **OpenRunPod**.
+
+Upload IDs use `openrunpod-<session-id>`. A completion record prevents repeated uploads to the current account. If an upload fails, the recording stays on the phone. Reconnect the account to resolve expired credentials or missing permissions.
+
+### OAuth build settings
+
+The Android build reads `../../private_settings/intervalsgym_oauth.properties` relative to the Android project by default. Supply a different local file with `-Popenrunpod.oauth.properties=/path/to/file`. Keep credentials outside the repository. The file uses these keys.
+
+- `intervals.clientId`
+- `intervals.clientSecret`
+- `intervals.redirectScheme`
+- `intervals.redirectHost`
+
+## Export FIT files
+
+After recording, select **Save FIT file** (FIT 파일 저장) in the recording menu and choose a destination. Import the `.fit` file into Intervals.icu or upload directly from the app. The Garmin FIT SDK writes running or treadmill activities, timer events, laps, session summaries and one-second samples, then verifies the CRC.
+
+| Metric | FIT representation |
+| --- | --- |
+| Stride length | Distance from one landing to the next on the same foot, in meters, in `stride_length_m` |
+| Step length | Half the stride length assuming symmetry, in millimeters, in `step_length` |
+| Cadence | The app displays steps per minute for both feet. FIT `cadence` and its fractional component store cycles per minute for one foot, half the app value. |
+| Pace | Standard speed and the developer field `pace_seconds_per_km` in seconds per kilometer |
+| Ground contact time | Estimated low-motion stance duration in milliseconds in `stance_time` and `gct_estimate_ms` |
+| Vertical foot excursion | Vertical range after removing belt slope, in millimeters, in `foot_vertical_excursion` |
+| Vertical foot ratio | Excursion divided by estimated step length × 100 in `foot_vertical_ratio` (%) |
+| Heart rate | `heart_rate` in bpm, omitted during poor contact or signal gaps of five seconds or more |
+| Grade | Foot pod ML grade when available, otherwise the IMU estimate. Both `grade` and `footpod_grade_pct` store percent grade. |
+
+The standard `vertical_oscillation` and `vertical_ratio` fields describe torso motion, so the app stores foot motion in dedicated fields. Ground contact time is an estimate. Its coverage of impact and toe-off still needs validation against direct measurements.
+
+For stride-based recordings, speed and distance come from the original ZUPT measurements. The exporter keeps these separate from calibrated speeds, ML estimates and treadmill labels. Reprocessing `strides.csv` preserves the live results in `running_metrics.csv`. For older recordings, the exporter reconstructs time from sample indices and includes the available stride length, cadence and speed. Missing contact, vertical and heart rate metrics stay empty.
+
+To plot developer fields, register their names in [Intervals.icu custom activity streams](https://forum.intervals.icu/t/custom-activity-streams/44237).
+
+## Manage running sessions
+
+The app stores raw pod recordings from treadmill programs and Intervals running workouts in app-specific storage. **History → Activities** lists recordings newest first with step counts, speed labels and grade.
+
+**Rename** (이름 변경) saves a display name of 1–80 characters in `name.txt`. Until you rename a recording, its session ID serves as its name. The directory ID stays stable so training and replay can keep using it. Finish an active recording before reprocessing or deleting it.
+
+## Grade and belt calibration
+
+**Live** shows the estimated treadmill grade. Open **Show details** to see activity classification.
+
+### Phone level
+
+Open **Devices → Level**. The level uses the phone's gravity sensor or, if unavailable, its accelerometer. It works independently of the pod. Lay the phone flat for two axes or stand it on an edge for one axis along the supported surface.
+
+The display follows screen rotation and shows both degrees and grade (`100 × tan(angle)`). The bubble turns green when centered within ±0.2°. The bubble scale spans ±10° and the numerical reading shows the actual angle.
+
+Place the phone on a level reference surface and hold it still for at least one second. Tap **Calibrate current position** (현재 자세 보정) or **Calibrate this edge** (이 면의 한 축 보정). The app stores a separate zero for the front, back and each of the four edges. An edge calibration applies to one axis on that edge. Values persist across app restarts and follow the physical face during screen rotation. **Reset this face** (이 면 초기화) clears its calibration.
+
+Motion or loss of sensor data disables calibration. Leaving the tab or sending the app to the background releases the sensors. These offsets apply only to the phone level. The pod has a separate accelerometer calibration.
+
+### Base angle at 0% incline
+
+Many treadmills have a slight tilt at 0%. We recommend checking each machine. Set the incline to 0%, stop the belt and use **Devices → Level** to measure the front-to-back angle at the center. Save the angle in degrees under **Devices → Connections → Treadmill base grade**. The app adds `100 × tan(angle)` to the displayed grade when calculating grade labels. For example, +0.5° adds about 0.87 percentage points.
+
+## Weekly workouts in Intervals
+
+Connect your account in **Workout → Intervals.icu** to see the week's scheduled workouts and completed activities by date. If an existing connection lacks calendar read permission, reconnect from this tab. The workout charts on running and cycling cards show the plan. The vertical axis on running charts represents target speed.
+
+Open a scheduled run and tap **Start workout** (운동 시작). Select **Skip warm-up** (웜업 건너뛰기) to begin the main set. Blocks advance by elapsed time or foot pod distance. You can return to the previous block or skip the current one.
+
+With **Display over other apps** enabled in Android settings, a floating window appears when you switch apps. Drag the window to move it, tap its body to return to the workout or use its bottom button to skip the warmup, advance a block or save the last block.
+
+The app saves completed workouts locally before uploading them automatically. Retry failed uploads from the completed workout in the weekly view. Each performed block gets a named FIT lap, and the app applies the same boundaries to analysis intervals on Intervals.icu. Workout FIT files use measured speed, grade and single-foot cadence from the pod. Fields stay empty when measurements are missing. Planned targets appear on the workout screen.
+
+### Use local intervals for training
+
+**Train with target speeds** (트레드밀 목표 속도로 학습) uses recorded target speeds and confirmed grade settings as labels. It skips at least the first 20 seconds of each block, allows extra settling time for large speed changes and skips the last five seconds.
+
+The app checks continuous eight-second windows against outputs recorded during the workout. Initial limits are a speed range of 1 km/h, a grade range of one percentage point and a maximum output gap of two seconds. Missing or rapidly varying output can disqualify a window. Absolute prediction error does not affect selection. Training uses per-setting sample limits and balances samples across blocks.
+
+### Stair and stepmill activities
+
+Start under **Workout → Stairs** and tap **Finish and save** (종료 및 저장) when done. The app records duration and available heart rate samples. FIT field `footpod_stair_direction` uses 1 for ascent and 2 for descent.
+
+- **Real stairs** (실제 계단) combine the classified direction with vertical displacement between successive landings on the same foot. Estimated ascent and descent appear in the activity and the corresponding FIT totals.
+- **Stepmill** (스텝밀) records workout duration, heart rate and motion. Elevation estimates are disabled in this mode.
+
+With a connected Intervals.icu account, the app uploads the workout as a StairStepper activity. You can upload offline recordings later from the stair activity list.
+
+### Stationary sampling
+
+At the start of a training program, stop the belt and stand still for 10 continuous seconds. Moving restarts the timer. If the app cannot collect the stationary sample within 30 seconds, it ends the attempt and you can restart. The activity recording begins after this step.
+
+The app keeps older outdoor recordings and raw data from `motion-training/`. Existing activity classification data supports stair and treadmill measurements.
+
+## Offline analysis and replay
+
+Under **History → Training records**, select a workout to replay speed, grade and single-foot cadence. P66 and E23-B4 use the latest eight seconds of six-axis IMU readings and saturation masks. Grade includes the base angle saved with the recording. Stride analysis supplies cadence and running dynamics. Saved sessions can also support offline training.
+
+### Compare estimates
+
+To evaluate how the earlier landing classifier reproduces estimated labels and how the ZUPT speed correction performs, run the following command.
 
 ```sh
 ./gradlew :shared:testDebugUnitTest --tests '*OfflineImuEvaluationTest.evaluateLandingAndZupt' -PlandingEvaluation=/path/to/records
 ```
 
-6축 학습 세션 폴더(`raw.csv`, `labels.txt`, `training_windows.csv`)를 평가 폴더의 `train/`과
-`validation/`에 기록 단위로 넣습니다. 학습 쪽에는 두 가지 이상의 속도가 필요합니다. 같은 달리기의 구간은
-한쪽에만 넣고, 가능하면 다른 날 다시 장착한 기록 전체를 검증용으로 사용합니다.
+To compare speed models, put whole session directories containing `raw.csv`, `labels.txt` and `training_windows.csv` in `train/` and `validation/` under the evaluation directory. Include at least two training speeds. Keep every window from a given run in the same split. Ideally, validate on a separate day after remounting the pod.
 
 ```sh
 ./gradlew :shared:testDebugUnitTest --tests '*OfflineImuEvaluationTest.compareSpeedModels' -PspeedEvaluation=/path/to/evaluation
 ```
 
-원시값 6축의 기존 특징을 쓰는 릿지 회귀와, 같은 특징에 시간 순서를 반영한 1D 합성곱 특징을 추가한
-회귀를 같은 구간에서 비교합니다. 합성곱 필터는 고정이며 회귀 가중치를 학습합니다. 전체와 기록별
-편향·평균 절대오차·95백분위 절대오차를 km/h로 출력합니다. 라벨이 기기의 표시 속도에만 기반하면
-결과는 표시값 기준 오차입니다. 앱의 모델을 저장하거나 바꾸지 않습니다.
+The comparison fits ridge regression on the original six-axis features and on an expanded set that adds temporal features from fixed 1D convolution filters. Both use the same windows. The report gives overall and per-recording bias, mean absolute error and 95th percentile absolute error in km/h. With console speed labels, these errors measure agreement with the console. The comparison runs independently of the deployed app models.
 
-정지 상태에서 시작해 이동 후 다시 멈추는 기록은 세션 폴더에 실제 변위를 기록한
-`endpoint_reference.csv`를 두고 비교할 수 있습니다.
+### Compare endpoint corrections
+
+For movements that start and end at rest, put measured displacement in `endpoint_reference.csv` in the session directory.
 
 ```csv
 start_idx,end_idx,dx_m,dy_m,dz_m
 1000,1400,0.10,0,0
 ```
 
-좌표는 시작 자세의 중력 정렬 좌표계에서 **이동 전후의 변위**입니다. 시작할 때 팟을 수평으로 두고
-팟의 축을 자 또는 영상의 좌표축에 맞추면 변위 기록이 쉽습니다. 시작과 종료 인덱스는
-이동의 경계를 가리키며 앞뒤에 연속된 정지 샘플이 0.25초 이상 있어야 합니다. 실측 좌표는
-직접 적분, 끝 속도 0 보정, 중력·속도 보정의 **오차 계산**에만 사용합니다.
+Use displacement from start to end in the gravity-aligned coordinate frame of the starting pose. Start with the pod level and align its axes with a ruler or video reference. Mark the movement boundaries by sample index and include at least 0.25 seconds of continuous stationary data on each side. The measured coordinates serve only to score direct integration, zero end-velocity correction and combined gravity and velocity correction.
 
 ```sh
 ./gradlew :shared:testDebugUnitTest --tests '*OfflineImuEvaluationTest.compareEndpointCorrections' -PendpointEvaluation=/path/to/session
 ```
 
-### 세션 재처리
-**활동 → 기록** 세션 목록의 **재처리**: 저장된 `raw.csv`를 현재 알고리즘과 기록 당시의 보정 정보로 다시 계산해 `strides.csv`를 새로 만듦
-(처음 실시간 결과는 `strides_live.csv`로 보존). 세션 전체 sync로 ODR을 먼저 확정하므로 앞부분도 정확.
+### Reprocess a session
 
-PC에서 분석: 세션 폴더를 꺼낸 뒤
-`./gradlew :shared:testDebugUnitTest --tests '*OfflineSessionTest*' -Psession=<세션 폴더 또는 상위 폴더>`
-→ 파일을 바꾸지 않고 재처리한 걸음 수, 라벨 수, ODR를 출력. 기록 당시의 가속도계 보정(`meta.txt`)을 적용하며,
-`-PnoAccelCal=1`을 붙이면 보정 없이 계산해 비교할 수 있음.
+In **History → Activities**, select **Reprocess** (재처리). The app rebuilds `strides.csv` from `raw.csv` with the current algorithm and the calibration recorded at the time. The first replay saves the original live results as `strides_live.csv`. Replay estimates the output data rate (ODR) from sync points across the full session before processing the first stride.
 
-### 알고리즘 메모
-- 걸음 적분은 자세·속도·위치 모두 사다리꼴. 1차 적분은 스윙 중 자세가 반 샘플 늦어 416 Hz에서 +0.35% 경사 오프셋을
-  만들었음. 사다리꼴은 치우침이 없음 (합성 데이터 평균 +0.04 ± 0.03%).
-- **걸음 하나의 경사 노이즈는 약 0.9%** (합성 데이터). 접지·이지 순간의 급한 가속도·각속도 변화가 샘플 사이 어디에
-  걸리느냐에 따라 생기는 오차라 평균하면 줄어듦: 30초 평균 ±0.14%, 60초 단계 ±0.1%.
-  ML → 실시간 모니터링 경사 표시의 ± 값이 이 흔들림. 더 줄이려면 평균 시간을 늘리거나 펌웨어 ODR을 올려야 함(833 Hz면 절반).
-- 포드가 가만히 있으면(책상 위, 서 있음) 1.5초 넘는 정지 구간을 "걸음 아님"으로 처리하고 버퍼를 비움.
-  그 구간으로 자이로 바이어스와 중력 크기를 갱신.
-- 걸음이 5초 넘게 없으면 화면의 속도·경사를 비움 (멈춘 뒤 마지막 값이 계속 보이지 않게).
-- ML 예측에서 보조 특징(vert_m 등 5번째 이후)은 학습 분포의 ±4σ로 자름: 평지에서만 학습한 모델을 경사에서 쓸 때
-  vert_m이 수십 σ 밖으로 나가 속도가 틀어지는 것을 막음.
+To analyze a session on a computer, copy the session directory and run the following command with its path or its parent directory.
 
-수동 라벨에도 경사(표시 경사 + 데크 오프셋)가 함께 붙어 `strides.csv`의 `label_grade_pct` 열에 기록됩니다.
-
-## 데이터 위치
-`/sdcard/Android/data/com.openrunpod/files/sessions/<세션ID>/`
-- `running_metrics.csv` 기록 당시 보폭·케이던스·속도·GCT 추정·발 수직 지표와 경과 시간
-- `activity.fit` FIT 파일 저장/업로드 시 생성되는 Intervals.icu용 활동 파일
-- `intervals_upload.json` 업로드한 계정과 완료 시각·원격 활동 ID
-- `heart_rate.csv` 심박과 수신 시각 (심박계 연결 시)
-- `raw.csv` 원시 IMU (알고리즘 개선 후 재처리용)
-- `raw_all.csv` 6축 운동 학습에서 받은 전체 원시 IMU 샘플과 샘플별 `dt_sec`, 장착 발 `foot`. 준비 카운트다운이 끝난 뒤 채택 및 미채택 구간을 저장합니다. 이때 `raw.csv`에는 학습에 채택된 샘플이 들어갑니다.
-- `sync.csv` ODR 추정용
-- `strides.csv` 걸음별 특징 + 라벨 (학습 입력)
-- `labels.txt` 라벨 변경 이력 (시각, 샘플 인덱스, 실측 속도, 표시 속도, 실제 경사, 표시 경사, 안정화 ms).
-  `시각,void,시작,끝` 줄은 그 샘플 구간의 라벨이 무효라는 뜻 (단계 다시 하기)
-- `meta.txt` ODR, 데크 오프셋. 이전 앱에서 만든 기록의 센서 보정 메타데이터는 재처리에 사용합니다. 6축 운동 학습의 장착 발은 `foot=left` 또는 `foot=right`로 저장합니다.
-
-Android Studio의 Device Explorer 또는 `adb pull`로 꺼낼 수 있습니다.
-
-## 구조
+```sh
+./gradlew :shared:testDebugUnitTest --tests '*OfflineSessionTest*' -Psession=/path/to/session
 ```
-protocol/  BLE 패킷 파서 (펌웨어 protocol.h와 대응)
-algo/      ODR 추정, ZUPT 걸음 분석 (Android 의존성 없음)
-ml/        릿지 회귀, 학습/교차검증 (Android 의존성 없음)
-data/      세션 기록/로드, 모델 저장
-pipeline/  패킷 → 분석 → 예측 → 기록 (단일 스레드)
-ble/       스캔/연결/Notify
-ui/        Compose 화면
-```
+
+The test reads the recording and reports stride count, label count and ODR without modifying the files. It uses accelerometer calibration from `meta.txt`. Add `-PnoAccelCal=1` for a comparison with calibration disabled.
+
+### Algorithm notes
+
+- Orientation, velocity and position use trapezoidal integration. In simulation at 416 Hz, left-endpoint integration lagged orientation by half a sample during swing and produced a grade offset of +0.35 percentage points. The trapezoidal method averaged +0.04 ± 0.03 percentage points.
+- Simulated grade noise was about 0.9 percentage points per stride. The estimate varies with the timing of sharp acceleration and rotation changes at landing and toe-off relative to the sampling grid. Averaging reduced the variation to about ±0.14 percentage points over 30 seconds and ±0.1 over 60 seconds. The ± value on the live grade display represents this variation. Longer averages reduce it further. At 833 Hz the simulation showed roughly half the variation.
+- After more than 1.5 seconds at rest, the estimator clears the stride buffer and uses the stationary samples to refine gyro bias and gravity magnitude.
+- After more than five seconds without a stride, the display clears speed and grade.
+- The stride regression model clamps auxiliary features from the fifth onward, including `vert_m`, to ±4 standard deviations of the training distribution. This limits errors when a model trained on level ground encounters an incline.
+- Manual labels include displayed grade plus the deck offset in the `label_grade_pct` column of `strides.csv`.
+
+## Session files
+
+Sessions live under `/sdcard/Android/data/com.openrunpod/files/sessions/<session-id>/`. Use Android Studio's Device Explorer or `adb pull` to copy them to your computer.
+
+| File | Contents |
+| --- | --- |
+| `running_metrics.csv` | Live stride length, cadence, speed, estimated GCT, vertical foot metrics and elapsed time |
+| `activity.fit` | Activity file generated for FIT export or upload |
+| `intervals_upload.json` | Account, completion time and remote activity ID for the upload |
+| `heart_rate.csv` | Heart rate samples and reception times when a monitor is connected |
+| `raw.csv` | Raw IMU samples for replay. In six-axis training sessions this contains the accepted samples. |
+| `raw_all.csv` | All six-axis training samples after the countdown, including accepted and rejected windows, per-sample `dt_sec` and the mounting foot (`foot`) |
+| `sync.csv` | Synchronization points used to estimate ODR |
+| `strides.csv` | Stride features and training labels |
+| `labels.txt` | Changes in time, sample index, measured and displayed speeds, actual and displayed grades and settling time in milliseconds. A `time,void,start,end` row invalidates labels in a discarded interval. |
+| `meta.txt` | ODR, deck offset, legacy calibration metadata for replay and mounting foot (`foot=left` or `foot=right`) for six-axis training |
+
+## Source layout
+
+| Package | Responsibility |
+| --- | --- |
+| `protocol/` | BLE packet parsing, matching the firmware's `protocol.h` |
+| `algo/` | Platform-independent ODR estimation and ZUPT stride analysis |
+| `ml/` | Platform-independent ridge regression, training and cross-validation |
+| `data/` | Session recording, loading and model storage |
+| `pipeline/` | Single-threaded packet processing, analysis, prediction and recording |
+| `ble/` | Scanning, connection and notifications |
+| `ui/` | Compose screens |

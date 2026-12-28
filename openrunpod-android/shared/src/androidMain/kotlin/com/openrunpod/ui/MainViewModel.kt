@@ -103,6 +103,9 @@ actual class MainViewModel internal constructor(
     internal actual val cutoffStatus = pipeline.cutoffStatus
     internal actual val mlModelInfo = mlTraining.info
     internal actual val mlTrainingStatus = mlTraining.status
+    internal actual suspend fun inspectMlTraining() = withContext(Dispatchers.IO) {
+        mlTraining.inspect(sessionStore)
+    }
     internal actual fun startMlTraining(mode: MlTrainingMode) = mlTraining.start(mode)
     internal actual fun cancelMlTraining() = mlTraining.cancel()
     internal actual val programRunning = pipeline.programRunning
@@ -151,7 +154,8 @@ actual class MainViewModel internal constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mutableWorkoutTrainingMessage.value = "학습 처리 실패 · ${error.message ?: "기록을 확인하세요."}"
+                mutableWorkoutTrainingMessage.value = localized("학습 처리 실패", "Training failed") +
+                " · " + (error.message ?: localized("기록을 확인하세요.", "Check the recording."))
             } finally {
                 mutableWorkoutTrainingBusy.value = false
             }
@@ -181,18 +185,18 @@ actual class MainViewModel internal constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 sessionMutex.withLock {
-                    require(id != live.value.workoutRawSession) { "기록을 종료한 뒤 업로드하세요." }
+                    require(id != live.value.workoutRawSession) { localized("기록을 종료한 뒤 업로드하세요.", "Finish recording before uploading.") }
                     intervals.uploadSession(id)
                     val items = sessionStore.list()
                     mutableSessions.update {
-                        it.copy(items = items, operation = SessionOperation.Completed("Intervals.icu에 업로드했습니다."))
+                        it.copy(items = items, operation = SessionOperation.Completed(localized("Intervals.icu에 업로드했습니다.", "Uploaded to Intervals.icu.")))
                     }
                 }
             } catch (e: CancellationException) {
                 clearRunningSessionOperation()
                 throw e
             } catch (e: Exception) {
-                mutableSessions.update { it.copy(operation = SessionOperation.Failed("업로드 실패: ${e.message}")) }
+                mutableSessions.update { it.copy(operation = SessionOperation.Failed(localized("업로드 실패: ${e.message}", "Upload failed · ${e.message}"))) }
             }
         }
     }
@@ -223,7 +227,7 @@ actual class MainViewModel internal constructor(
         settingsRepository.setDeckAngleDegrees(v)
     }
 
-    /** 현재 알고리즘과 기록 당시 보정 정보로 raw.csv를 다시 처리해 strides.csv를 새로 만든다 */
+    /** Rebuild strides.csv from raw.csv using the current algorithm and the original calibration. */
     actual fun replaySession(id: String) {
         if (id == live.value.workoutRawSession || !beginSessionOperation(SessionOperation.Replaying(id))) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -233,7 +237,7 @@ actual class MainViewModel internal constructor(
                     val message =
                         String.format(
                             java.util.Locale.US,
-                            "재처리 %s: 걸음 %d, 라벨 %d, ODR %.2f Hz",
+                            localized("재처리 %s: 걸음 %d, 라벨 %d, ODR %.2f Hz", "Reprocessed %s · %d strides, %d labels, ODR %.2f Hz"),
                             id,
                             result.strides,
                             result.labeled,
@@ -246,7 +250,7 @@ actual class MainViewModel internal constructor(
                 clearRunningSessionOperation()
                 throw e
             } catch (e: Exception) {
-                mutableSessions.update { it.copy(operation = SessionOperation.Failed("재처리 실패: ${e.message}")) }
+                mutableSessions.update { it.copy(operation = SessionOperation.Failed(localized("재처리 실패: ${e.message}", "Reprocessing failed · ${e.message}"))) }
             }
         }
     }
@@ -256,7 +260,7 @@ actual class MainViewModel internal constructor(
 
     private fun activityDirectory(id: String): File {
         val directory = File(sessionStore.root, id).canonicalFile
-        require(directory.parentFile == sessionStore.root.canonicalFile && directory.isDirectory) { "기록을 찾을 수 없습니다." }
+        require(directory.parentFile == sessionStore.root.canonicalFile && directory.isDirectory) { localized("기록을 찾을 수 없습니다.", "Recording not found.") }
         return directory
     }
 
@@ -266,7 +270,7 @@ actual class MainViewModel internal constructor(
     internal actual fun replayActivitySpeeds(id: String): Flow<SpeedReplayPoint> = channelFlow {
         val replay = pipeline.replayTrainingSpeeds(id) { point -> trySend(point) }
         if (replay.series.none { series -> series.points.any { it.speedKmh != null } }) {
-            error(replay.series.firstOrNull()?.unavailableReason ?: "이 기록에서 속도를 계산하지 못했습니다.")
+            error(replay.series.firstOrNull()?.unavailableReason ?: localized("이 기록에서 속도를 계산하지 못했습니다.", "Could not estimate speed for this recording."))
         }
     }.buffer(Channel.UNLIMITED)
 
@@ -274,17 +278,17 @@ actual class MainViewModel internal constructor(
         withContext(Dispatchers.IO) {
             sessionMutex.withLock {
                 check(!mlTrainingStatus.value.busy && !workoutTrainingBusy.value &&
-                    sessions.value.operation !is SessionOperation.Retraining) { "학습을 종료한 뒤 변경하세요." }
-                check(id != live.value.workoutRawSession) { "운동을 종료한 뒤 변경하세요." }
+                    sessions.value.operation !is SessionOperation.Retraining) { localized("학습을 종료한 뒤 변경하세요.", "Finish training before making changes.") }
+                check(id != live.value.workoutRawSession) { localized("운동을 종료한 뒤 변경하세요.", "Finish the workout before making changes.") }
                 WorkoutBlockExclusions.set(activityDirectory(id), startMs, excluded)
             }
         }
 
-    internal actual fun retrainTrainingRecords(fullTemporal: Boolean, fromScratch: Boolean) = updateTrainingModel("재학습") {
+    internal actual fun retrainTrainingRecords(fullTemporal: Boolean, fromScratch: Boolean) = updateTrainingModel(localized("재학습", "Retrain")) {
         pipeline.retrainArchivedImu(unlockWorkoutSelection = true, fullTemporal = fullTemporal, fromScratch = fromScratch)
     }
 
-    internal actual fun restoreBaseTrainingModel() = updateTrainingModel("기초 모델 복귀") {
+    internal actual fun restoreBaseTrainingModel() = updateTrainingModel(localized("기초 모델 복귀", "Restore base model")) {
         pipeline.restoreBaseTemporalModel()
     }
 
@@ -301,7 +305,7 @@ actual class MainViewModel internal constructor(
                 clearRunningSessionOperation()
                 throw e
             } catch (e: Exception) {
-                mutableSessions.update { it.copy(operation = SessionOperation.Failed("$action 실패 · ${e.message}")) }
+                mutableSessions.update { it.copy(operation = SessionOperation.Failed(localized("$action 실패 · ${e.message}", "$action failed · ${e.message}"))) }
             }
         }
     }
@@ -318,9 +322,9 @@ actual class MainViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // 진행 중인 재처리/삭제의 상태를 목록 조회 오류로 덮지 않는다.
+                // Preserve replay and deletion progress when refreshing the session list fails.
                 mutableSessions.update {
-                    if (it.operation.isRunning()) it else it.copy(loaded = false, operation = SessionOperation.Failed("목록 조회 실패: ${e.message}"))
+                    if (it.operation.isRunning()) it else it.copy(loaded = false, operation = SessionOperation.Failed(localized("목록 조회 실패: ${e.message}", "Could not load recordings · ${e.message}")))
                 }
             }
         }
@@ -343,7 +347,7 @@ actual class MainViewModel internal constructor(
                 clearRunningSessionOperation()
                 throw e
             } catch (e: Exception) {
-                mutableSessions.update { it.copy(operation = SessionOperation.Failed("삭제 실패: ${e.message}")) }
+                mutableSessions.update { it.copy(operation = SessionOperation.Failed(localized("삭제 실패: ${e.message}", "Could not delete recording · ${e.message}"))) }
             }
         }
     }
@@ -359,14 +363,14 @@ actual class MainViewModel internal constructor(
                     sessionStore.rename(id, name)
                     val items = sessionStore.list()
                     mutableSessions.update {
-                        it.copy(items = items, operation = SessionOperation.Completed("기록 이름을 변경했습니다."))
+                        it.copy(items = items, operation = SessionOperation.Completed(localized("기록 이름을 변경했습니다.", "Recording renamed.")))
                     }
                 }
             } catch (e: CancellationException) {
                 clearRunningSessionOperation()
                 throw e
             } catch (e: Exception) {
-                mutableSessions.update { it.copy(operation = SessionOperation.Failed("이름 변경 실패: ${e.message}")) }
+                mutableSessions.update { it.copy(operation = SessionOperation.Failed(localized("이름 변경 실패: ${e.message}", "Could not rename recording · ${e.message}"))) }
             }
         }
     }
@@ -379,14 +383,14 @@ actual class MainViewModel internal constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 sessionMutex.withLock {
-                    require(id != live.value.workoutRawSession) { "기록을 종료한 뒤 내보내세요." }
+                    require(id != live.value.workoutRawSession) { localized("기록을 종료한 뒤 내보내세요.", "Finish recording before exporting.") }
                     val file = sessionStore.exportFit(id)
-                    requireNotNull(openDestination()) { "저장할 파일을 열지 못했습니다." }.use { destination ->
+                    requireNotNull(openDestination()) { localized("저장할 파일을 열지 못했습니다.", "Could not open the destination file.") }.use { destination ->
                         file.inputStream().use { it.copyTo(destination) }
                     }
                     mutableSessions.update {
                         it.copy(
-                            operation = SessionOperation.Completed("FIT 파일을 저장했습니다. Intervals.icu에서 가져올 수 있습니다."),
+                            operation = SessionOperation.Completed(localized("FIT 파일을 저장했습니다. Intervals.icu에서 가져올 수 있습니다.", "FIT file saved. You can import it into Intervals.icu.")),
                         )
                     }
                 }
@@ -394,7 +398,7 @@ actual class MainViewModel internal constructor(
                 clearRunningSessionOperation()
                 throw e
             } catch (e: Exception) {
-                mutableSessions.update { it.copy(operation = SessionOperation.Failed("FIT 저장 실패: ${e.message}")) }
+                mutableSessions.update { it.copy(operation = SessionOperation.Failed(localized("FIT 저장 실패: ${e.message}", "Could not save FIT · ${e.message}"))) }
             }
         }
     }

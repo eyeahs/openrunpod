@@ -1,5 +1,6 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.ui.localized
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -60,7 +61,7 @@ internal fun RoutineWorkoutGraphCanvas(
             .fillMaxWidth()
             .height(height)
             .semantics {
-                contentDescription = if (sportType == TrainingSportType.RUNNING) "Workout 목표 속도 그래프" else "Workout 그래프"
+                contentDescription = if (sportType == TrainingSportType.RUNNING) localized("Workout 목표 속도 그래프", "Workout target speed graph") else localized("Workout 그래프", "Workout graph")
             }
             .clip(RoundedCornerShape(12.dp))
             .background(surfaceColor)

@@ -1,14 +1,23 @@
 package com.openrunpod.ble
 
+import com.openrunpod.ui.localized
+
 internal data class PodConnectionStatus(
     val connected: Boolean = false,
     val busy: Boolean = false,
-    val text: String,
+    private val message: String? = null,
+    private val mtu: Int? = null,
     val battery: PodBatteryStatus? = null,
     val isBle: Boolean = false,
     val bleSamplesPerSecond: Double? = null,
 ) {
     val active get() = connected || busy
+    val text: String get() = when {
+        message != null -> message
+        !connected -> localized("연결 안 됨", "Disconnected")
+        !isBle -> localized("USB 연결됨", "USB connected")
+        else -> localized("연결됨 (MTU $mtu)", "Connected (MTU $mtu)")
+    }
 }
 
 internal data class PodBatteryStatus(val percent: Int?, val usbPowered: Boolean, val charging: Boolean) {

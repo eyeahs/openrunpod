@@ -1,4 +1,4 @@
-# arduino-cli 빌드 프로필: 코어 버전을 고정해서 언제 빌드해도 같은 결과가 나오게 한다.
+# Pin the Arduino core version for reproducible arduino-cli builds.
 #   arduino-cli compile --profile xiao
 profiles:
   xiao:

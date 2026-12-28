@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -33,7 +35,7 @@ internal object P24Statistics {
         offsets: JSONObject,
     ) {
         val original = rows.filter { it.p05.support[0] == 1f }
-        require(original.isNotEmpty()) { "P24 학습에 원래 검출기가 확인한 두 주기 이상이 필요합니다." }
+        require(original.isNotEmpty()) { localized("P24 학습에 원래 검출기가 확인한 두 주기 이상이 필요합니다.", "P24 requires two cycles from the primary detector.") }
         P05Statistics.write(rows.map { it.p05 }, stats, offsets)
         if (pairs.isNotEmpty()) normalizeDetector(pairs, stats, offsets)
         val size = P05Features.CYCLE_SIZE

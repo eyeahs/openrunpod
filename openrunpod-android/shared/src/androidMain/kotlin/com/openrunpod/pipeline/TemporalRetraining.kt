@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import android.util.AtomicFile
 import com.openrunpod.data.SessionStore
 import com.openrunpod.data.SessionReplay
@@ -74,7 +76,7 @@ internal object TemporalRetraining {
         val examples = (0 until perCondition).flatMap { i -> buckets.mapNotNull { it.getOrNull(i) } }.take(limit)
         require(buckets.size >= 3 && examples.size >= 12 &&
             examples.map { it.speed }.distinct().size >= 2 && examples.map { it.grade }.distinct().size >= 2) {
-            "전면 재학습에는 속도와 경사가 다른 러닝 조건 3개 이상과 연속 8초 구간 12개 이상이 필요합니다."
+            localized("전면 재학습에는 속도와 경사가 다른 러닝 조건 3개 이상과 연속 8초 구간 12개 이상이 필요합니다.", "Full retraining needs at least three running conditions with varied speeds and grades, and 12 continuous eight-second windows.")
         }
         return examples
     }
@@ -121,7 +123,7 @@ internal object TemporalRetraining {
                     }
                 }
             }
-            require(weights.all(Float::isFinite)) { "학습 결과가 유효하지 않습니다." }
+            require(weights.all(Float::isFinite)) { localized("학습 결과가 유효하지 않습니다.", "Invalid training results.") }
             weights.forEachIndexed { i, value -> bytes.putFloat(start + 4 * i, value) }
         }
         val sessions = (known + examples.map { it.session }).distinct()

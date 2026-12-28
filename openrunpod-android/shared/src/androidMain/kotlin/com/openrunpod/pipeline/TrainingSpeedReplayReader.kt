@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.algo.AccelCalibration
 import com.openrunpod.algo.ImuCadenceEstimator
 import com.openrunpod.algo.Stride
@@ -21,7 +23,7 @@ internal object TrainingSpeedReplayReader {
         val referenceKmh = labels.events.firstOrNull()?.labelKmh
         require(referenceKmh != null && referenceKmh.isFinite() && referenceKmh > 0.0 &&
             labels.voids.isEmpty() && labels.events.all { it.labelKmh == referenceKmh }) {
-            "기록의 기준 속도 라벨을 확인할 수 없습니다."
+            localized("기록의 기준 속도 라벨을 확인할 수 없습니다.", "Reference speed label missing.")
         }
         val points = mutableListOf<SpeedReplayPoint>()
         var elapsed = 0.0
@@ -72,15 +74,15 @@ internal object TrainingSpeedReplayReader {
         val speeds = points.mapNotNull(SpeedReplayPoint::speedKmh)
         val series = SpeedReplaySeries(
             TREADMILL_STRIDE_TITLE,
-            "최근 2초의 6축 IMU 특징과 원시 가속도 벡터의 최대 저크, 초기 경사각(°), 트레드밀 설정 경사(%)를 사용합니다. " +
-                "이 기록과 같은 속도·설정 경사의 학습 기록은 평가에서 제외합니다.",
+            localized("최근 2초의 6축 IMU 특징과 원시 가속도 벡터의 최대 저크, 초기 경사각(°), 트레드밀 설정 경사(%)를 사용합니다. ", "Uses two seconds of six-axis IMU features, peak raw acceleration jerk, base angle (°) and treadmill setting (%). ") +
+                localized("이 기록과 같은 속도·설정 경사의 학습 기록은 평가에서 제외합니다.", "Training records matching this speed and grade are excluded from evaluation."),
             points,
             speeds.average().takeIf(Double::isFinite),
             speeds.map { abs(it - referenceKmh) }.average().takeIf(Double::isFinite),
             when {
-                recording.treadmillIncline == null -> "기록의 초기 각도 또는 설정 경사를 확인할 수 없습니다."
-                model == null -> "보폭과 경사 입력이 확인된 학습 기록이 부족합니다."
-                speeds.isEmpty() -> "이 기록에서 속도를 산출하지 못했습니다."
+                recording.treadmillIncline == null -> localized("기록의 초기 각도 또는 설정 경사를 확인할 수 없습니다.", "Base angle or grade setting is missing.")
+                model == null -> localized("보폭과 경사 입력이 확인된 학습 기록이 부족합니다.", "More training data with stride length and grade is needed.")
+                speeds.isEmpty() -> localized("이 기록에서 속도를 산출하지 못했습니다.", "Could not estimate speed for this recording.")
                 else -> null
             },
             ImuMetricPrediction(

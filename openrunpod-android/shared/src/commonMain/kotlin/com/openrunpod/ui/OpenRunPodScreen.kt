@@ -37,12 +37,13 @@ internal fun App(
         if (program != null) openProgram()
     }
     val pod by vm.podConnection.collectAsStateWithLifecycle()
-    var requestedTab by rememberSaveable { mutableIntStateOf(MainTab.RunPod.ordinal) }
-    var learningTab by rememberSaveable { mutableIntStateOf(LearningTab.Treadmill.ordinal) }
+    var requestedTab by rememberSaveable { mutableIntStateOf(MainTab.initial(pod.connected).ordinal) }
+    var learningTab by rememberSaveable { mutableIntStateOf(LearningTab.Models.ordinal) }
     var measurementTab by rememberSaveable { mutableIntStateOf(MeasurementTab.Intervals.ordinal) }
-    var mlTab by rememberSaveable { mutableIntStateOf(MlTab.Models.ordinal) }
+    var historyTab by rememberSaveable { mutableIntStateOf(HistoryTab.Activities.ordinal) }
+    var deviceTab by rememberSaveable { mutableIntStateOf(DeviceTab.Connections.ordinal) }
     var showConnection by rememberSaveable { mutableStateOf(false) }
-    val selected = MainTab.entries.getOrElse(requestedTab) { MainTab.Measurement }
+    val selected = MainTab.entries.getOrElse(requestedTab) { MainTab.Workout }
     val screens = rememberSaveableStateHolder()
 
     fun openIntervalsConnection() {
@@ -51,29 +52,29 @@ internal fun App(
 
     LaunchedEffect(intervalsNavigationRequest) {
         if (intervalsNavigationRequest > 0) {
-            measurementTab = MeasurementTab.Records.ordinal
-            requestedTab = MainTab.Measurement.ordinal
+            historyTab = HistoryTab.Activities.ordinal
+            requestedTab = MainTab.History.ordinal
         }
     }
 
     if (showConnection) {
         AlertDialog(
             onDismissRequest = { showConnection = false },
-            title = { Text("Intervals.icu 로그인") },
+            title = { Text(localized("Intervals.icu 로그인", "Sign in to Intervals.icu")) },
             text = { IntervalsConnectionSection(vm, busy = false) },
-            confirmButton = { TextButton(onClick = { showConnection = false }) { Text("닫기") } },
+            confirmButton = { TextButton(onClick = { showConnection = false }) { Text(localized("닫기", "Close")) } },
         )
     }
 
     if (!showConnection) ProgramUploadDialog(vm, ::openIntervalsConnection) {
-        learningTab = LearningTab.Records.ordinal
-        requestedTab = MainTab.Training.ordinal
+        historyTab = HistoryTab.Training.ordinal
+        requestedTab = MainTab.History.ordinal
     }
 
     LaunchedEffect(localIntervalNavigationRequest) {
         if (localIntervalNavigationRequest > 0) {
             measurementTab = MeasurementTab.Intervals.ordinal
-            requestedTab = MainTab.Measurement.ordinal
+            requestedTab = MainTab.Workout.ordinal
         }
     }
 
@@ -95,16 +96,36 @@ internal fun App(
             Box(Modifier.weight(1f)) {
                 screens.SaveableStateProvider(selected.name) {
                     when (selected) {
-                        MainTab.RunPod -> RunPodScreen(vm)
-                        MainTab.Training -> LearningScreen(vm, pod.connected, ::openIntervalsConnection, learningTab) { learningTab = it }
-                        MainTab.Measurement -> MeasurementScreen(
+                        MainTab.Live -> LiveScreen(vm) {
+                            deviceTab = DeviceTab.Connections.ordinal
+                            requestedTab = MainTab.Devices.ordinal
+                        }
+                        MainTab.Training -> LearningScreen(vm, pod.connected, learningTab) { learningTab = it }
+                        MainTab.Workout -> MeasurementScreen(
                             vm,
-                            MeasurementTab.entries.getOrElse(measurementTab) { MeasurementTab.Records },
+                            MeasurementTab.entries.getOrElse(measurementTab) { MeasurementTab.Intervals },
                             onSelect = { measurementTab = it },
                             onOpenIntervalsConnection = ::openIntervalsConnection,
                         )
-                        MainTab.Ml -> MlScreen(vm, pod.connected, mlTab) { mlTab = it }
-                        MainTab.Other -> LevelScreen()
+                        MainTab.History -> {
+                            val tab = HistoryTab.entries.getOrElse(historyTab) { HistoryTab.Activities }
+                            TabbedScaffold(HistoryTab.entries.map { it.label }, tab.ordinal, { historyTab = it }, tab.name) {
+                                RecordsScreen(
+                                    vm,
+                                    isMlTraining = tab == HistoryTab.Training,
+                                    onOpenIntervalsConnection = ::openIntervalsConnection,
+                                )
+                            }
+                        }
+                        MainTab.Devices -> {
+                            val tab = DeviceTab.entries.getOrElse(deviceTab) { DeviceTab.Connections }
+                            TabbedScaffold(DeviceTab.entries.map { it.label }, tab.ordinal, { deviceTab = it }, tab.name) {
+                                when (tab) {
+                                    DeviceTab.Connections -> RunPodScreen(vm)
+                                    DeviceTab.Level -> LevelScreen()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -122,8 +143,8 @@ private fun ProgramUploadDialog(vm: MainViewModel, onLogin: () -> Unit, onShowRe
     val connected = connection is com.openrunpod.data.IntervalsConnectionState.Connected
     AlertDialog(
         onDismissRequest = { vm.dismissProgramUpload(id) },
-        title = { Text("트레드밀 프로그램 저장 완료") },
-        text = { Text("전체 운동 기록을 Intervals.icu에 업로드할까요?") },
+        title = { Text(localized("트레드밀 프로그램 저장 완료", "Treadmill program saved")) },
+        text = { Text(localized("전체 운동 기록을 Intervals.icu에 업로드할까요?", "Upload the full workout to Intervals.icu?")) },
         confirmButton = {
             TextButton(onClick = {
                 if (connected) {
@@ -133,8 +154,8 @@ private fun ProgramUploadDialog(vm: MainViewModel, onLogin: () -> Unit, onShowRe
                 } else {
                     onLogin()
                 }
-            }) { Text(if (connected) "업로드" else "로그인") }
+            }) { Text(if (connected) localized("업로드", "Upload") else localized("로그인", "Sign in")) }
         },
-        dismissButton = { TextButton(onClick = { vm.dismissProgramUpload(id) }) { Text("나중에") } },
+        dismissButton = { TextButton(onClick = { vm.dismissProgramUpload(id) }) { Text(localized("나중에", "Later")) } },
     )
 }

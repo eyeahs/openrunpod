@@ -126,11 +126,11 @@ class OfflineImuEvaluationTest {
     @Test
     fun compareSpeedModels() {
         val path = System.getProperty("openrunpod.speedEvaluation").orEmpty()
-        assumeTrue("-PspeedEvaluation가 필요합니다.", path.isNotBlank())
+        assumeTrue("Supply -PspeedEvaluation to run this comparison.", path.isNotBlank())
         val result = compareSpeedFiles(File(path))
-        println("기록,모델,구간 수,평균 편향(km/h),MAE(km/h),P95 절대오차(km/h)")
+        println("session,model,windows,mean bias (km/h),MAE (km/h),P95 absolute error (km/h)")
         for (row in result) {
-            for ((name, metric) in listOf("릿지 기준" to row.summary, "시계열" to row.temporal)) {
+            for ((name, metric) in listOf("ridge baseline" to row.summary, "temporal" to row.temporal)) {
                 println(
                     "%s,%s,%d,%+.3f,%.3f,%.3f".format(
                         Locale.US, row.run, name, metric.windows, metric.bias, metric.mae, metric.p95,
@@ -143,25 +143,25 @@ class OfflineImuEvaluationTest {
     @Test
     fun compareEndpointCorrections() {
         val path = System.getProperty("openrunpod.endpointEvaluation").orEmpty()
-        assumeTrue("-PendpointEvaluation이 필요합니다.", path.isNotBlank())
+        assumeTrue("Supply -PendpointEvaluation to run this comparison.", path.isNotBlank())
         val rows = evaluateEndpointFiles(File(path))
-        println("시작 idx,끝 idx,직접 적분 오차(cm),정지 속도 보정 오차(cm),중력+속도 보정 오차(cm)")
+        println("start index,end index,direct integration error (cm),zero velocity error (cm),gravity and velocity error (cm)")
         rows.forEach { (reference, errors) ->
             println("%d,%d,%.3f,%.3f,%.3f".format(Locale.US, reference.start, reference.end, errors[0], errors[1], errors[2]))
         }
-        println("평균,,%.3f,%.3f,%.3f".format(Locale.US, *(0..2).map { i -> rows.map { it.second[i] }.average() }.toTypedArray()))
+        println("mean,,%.3f,%.3f,%.3f".format(Locale.US, *(0..2).map { i -> rows.map { it.second[i] }.average() }.toTypedArray()))
     }
 
     @Test
     fun evaluateLandingAndZupt() = runBlocking {
         val path = System.getProperty("openrunpod.landingEvaluation").orEmpty()
-        assumeTrue("-PlandingEvaluation가 필요합니다.", path.isNotBlank())
+        assumeTrue("Supply -PlandingEvaluation to run this evaluation.", path.isNotBlank())
         val store = SessionStore(File(path))
         val archives = LandingArchive.load(store)
         val trainingRows = archives.mapValues { (_, record) -> record.trainingExamples() }
         val metrics = ArchivedImuTraining.load(store).metricExamples
         assertTrue(archives.size >= 3)
-        println("기록,추정 기준,ML 후보,±40ms 일치,ML rpm,자이로 rpm,원본 km/h,보정 km/h,벨트 km/h")
+        println("session,estimated reference,ML candidates,matches within 40 ms,ML rpm,gyro rpm,raw km/h,corrected km/h,belt km/h")
         for ((id, record) in archives) {
             val held = ImuTrainingRecording.speedCase(id)
             fun otherCase(otherId: String) = otherId != id && ImuTrainingRecording.speedCase(otherId) != held
@@ -186,7 +186,7 @@ class OfflineImuEvaluationTest {
         saveSpeedArchive(File(validation, "unseen"), 9.0, 20_000)
 
         val result = compareSpeedFiles(root)
-        assertEquals(listOf("전체", "unseen"), result.map { it.run })
+        assertEquals(listOf("overall", "unseen"), result.map { it.run })
         assertTrue(result.all { it.summary.windows == 3 && it.temporal.windows == 3 })
         assertTrue(result.all { it.summary.mae.isFinite() && it.temporal.mae.isFinite() })
     }
@@ -241,10 +241,10 @@ class OfflineImuEvaluationTest {
 
     private fun evaluateEndpointFiles(dir: File): List<Pair<EndpointReference, List<Double>>> {
         val truthFile = File(dir, "endpoint_reference.csv")
-        require(truthFile.isFile) { "endpoint_reference.csv가 필요합니다." }
+        require(truthFile.isFile) { "Missing endpoint_reference.csv." }
         val references = truthFile.readLines().drop(1).filter { it.isNotBlank() }.map {
             val c = it.split(',')
-            require(c.size == 5) { "끝점 행은 start_idx,end_idx,dx_m,dy_m,dz_m 형식이어야 합니다." }
+            require(c.size == 5) { "Expected endpoint rows in start_idx,end_idx,dx_m,dy_m,dz_m format." }
             val coordinates = c.drop(2).map { axis -> axis.toDouble().also { x -> require(x.isFinite()) } }
             EndpointReference(c[0].toLong(), c[1].toLong(), Vec3(coordinates[0], coordinates[1], coordinates[2]))
         }
@@ -259,7 +259,7 @@ class OfflineImuEvaluationTest {
                 converter.sample(row.index, ShortArray(6) { row.axes[it].toInt().toShort() }, 0)
             }.toList()
         }
-        require(raw.zipWithNext().all { (a, b) -> a.index < b.index }) { "샘플 인덱스가 중복되거나 재시작된 기록입니다." }
+        require(raw.zipWithNext().all { (a, b) -> a.index < b.index }) { "Sample indices repeat or restart in this recording." }
         val gapFlags = File(dir, "sync.csv").takeIf { it.isFile }?.useLines { lines ->
             lines.drop(1).mapNotNull {
                 val c = it.split(',')
@@ -271,14 +271,14 @@ class OfflineImuEvaluationTest {
         return references.map { ref ->
             val start = raw.binarySearchBy(ref.start, selector = ImuSample::index)
             val end = raw.binarySearchBy(ref.end, selector = ImuSample::index)
-            require(start >= restCount && end > start && end + restCount < raw.size) { "${ref.start}–${ref.end}: 앞뒤 정지 데이터가 부족합니다." }
+            require(start >= restCount && end > start && end + restCount < raw.size) { "${ref.start}–${ref.end}: Insufficient stationary samples around the movement." }
             val before = raw.subList(start - restCount, start)
             val move = raw.subList(start, end + 1)
             val after = raw.subList(end + 1, end + 1 + restCount)
             val all = raw.subList(start - restCount, end + 1 + restCount)
             require(all.none(ImuSample::saturated) && all.zipWithNext().all { (a, b) -> b.index == a.index + 1 } &&
                 gapFlags.none { it in all.first().index..all.last().index }
-            ) { "${ref.start}–${ref.end}: 센서 포화 또는 샘플 단절이 포함되어 있습니다." }
+            ) { "${ref.start}–${ref.end}: Sensor saturation or missing samples in this interval." }
             val result = OfflineEndpointComparison.estimate(before, move, after, dt)
             ref to result.estimates().map { (it - ref.truth).norm() * 100 }
         }

@@ -1,9 +1,9 @@
-// 펌웨어 로직을 PC에서 검증한다 (하드웨어 없이).
+// Test firmware logic on a host computer without hardware.
 //   ./build.sh test
 //
-// 가짜 IMU는 실제 센서처럼 FIFO에 샘플을 쌓는다. 각 샘플에 "진짜 샘플 번호"를 심어 두고,
-// 포드 로직이 붙인 인덱스가 그 번호와 일치하는지(끊긴 뒤에는 몇 샘플 안쪽인지) 확인한다.
-// 수신 쪽은 앱의 StreamPacket.parse와 같은 방식으로 패킷을 해석한다.
+// The simulated IMU fills its FIFO with samples carrying their true sequence numbers.
+// Compare pod indices with those numbers, allowing a few samples of error after interruptions.
+// The receiver parses packets the same way as StreamPacket.parse in the app.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -31,15 +31,15 @@ static int g_failures = 0;
     }                                                                 \
   } while (0)
 
-// ---------------------------------------------------------------- 가짜 시계와 IMU
+// ---------------------------------------------------------------- Simulated clock and IMU
 
-static double g_nowUs = 0;          // 진짜 시간
-static double g_clockStartUs = 0;   // micros()의 시작값 (32비트 넘김 시험용)
-static const double TICK_US = 1e6 / 1024;  // 이 코어의 micros()는 FreeRTOS 틱(1/1024초) 단위
+static double g_nowUs = 0;          // Ground-truth time
+static double g_clockStartUs = 0;   // Initial micros() value for 32-bit wrap tests
+static const double TICK_US = 1e6 / 1024;  // This core quantizes micros() to FreeRTOS ticks of 1/1024 s.
 
 static uint32_t fakeMicros() {
   double t = std::floor((g_clockStartUs + g_nowUs) / TICK_US) * TICK_US;
-  return (uint32_t)(uint64_t)t;  // 2^32에서 돌아감
+  return (uint32_t)(uint64_t)t;  // Wrap at 2^32.
 }
 
 struct FakeImu {
@@ -49,23 +49,23 @@ struct FakeImu {
     bool overrun;
   };
   static const uint16_t MAX_SETS_PER_READ = 5;
-  static const size_t FIFO_WORDS = 2046;  // 실제 FIFO 4096바이트 = 샘플 341개
+  static const size_t FIFO_WORDS = 2046;  // The physical 4096-byte FIFO holds 341 samples.
 
-  double odrHz = 819.3;       // 공칭 833과 다른 실제 ODR
+  double odrHz = 819.3;       // Simulated ODR differing from the nominal 833 Hz
   bool running = false;
   bool burst = true;
-  bool rolloverWorks = true;  // false면 묶음 읽기에서 주소 되감기가 안 되는 센서를 흉내
-  int failReads = 0;          // 다음 n번의 readSets를 실패시킴
+  bool rolloverWorks = true;  // Set to false to emulate a sensor without FIFO address wrap during burst reads.
+  int failReads = 0;          // Fail the next n calls to readSets.
   std::deque<uint16_t> fifo;
   bool overrunFlag = false;
-  uint64_t nextN = 0;         // 다음에 만들어질 샘플의 진짜 번호 = floor(t × ODR)
+  uint64_t nextN = 0;         // True number of the next sample = floor(t × ODR)
   uint16_t patternPos = 0;
 
   void advance(double us) {
     g_nowUs += us;
     if (!running) return;
     while ((double)nextN / odrHz * 1e6 <= g_nowUs) {
-      if (fifo.size() + 6 > FIFO_WORDS) {  // 연속 모드: 오래된 샘플을 덮어쓰고 플래그
+      if (fifo.size() + 6 > FIFO_WORDS) {  // Continuous mode overwrites the oldest samples and sets the overrun flag.
         for (int i = 0; i < 6; i++) fifo.pop_front();
         overrunFlag = true;
       }
@@ -104,7 +104,7 @@ struct FakeImu {
     if (failReads > 0) {
       failReads--;
       advance(200);
-      pop(); pop(); pop();  // 도중에 끊겨 워드 3개만 빠져나간 상황
+      pop(); pop(); pop();  // Simulate an interrupted read that consumed only three words.
       return false;
     }
     const uint16_t nWords = (uint16_t)(nSets * 6);
@@ -113,7 +113,7 @@ struct FakeImu {
       if (rolloverWorks) {
         for (uint16_t i = 0; i < nWords; i++) dst[i] = (int16_t)pop();
       } else {
-        dst[0] = (int16_t)pop();  // 첫 워드만 FIFO에서 나오고 나머지는 엉뚱한 레지스터 값
+        dst[0] = (int16_t)pop();  // Only the first word comes from the FIFO. The rest come from unrelated registers.
         for (uint16_t i = 1; i < nWords; i++) dst[i] = (int16_t)0x5A5A;
       }
     } else {
@@ -139,7 +139,7 @@ struct FakeImu {
   void useWordMode() { burst = false; }
 };
 
-// ---------------------------------------------------------------- 수신 쪽 (앱 역할)
+// ---------------------------------------------------------------- Receiver (app side)
 
 struct Receiver {
   struct Pkt {
@@ -147,7 +147,7 @@ struct Receiver {
     uint16_t seq;
     uint32_t first, syncT, syncIdx;
     uint16_t n;
-    int64_t offset;  // (포드가 붙인 인덱스) − (진짜 샘플 번호), 패킷 첫 샘플 기준
+    int64_t offset;  // Pod index minus true sequence number for the first sample of the packet
   };
   std::vector<Pkt> pkts;
   bool payloadOk = true;
@@ -195,7 +195,7 @@ struct Rig {
   }
   void startImu() {
     imu.start();
-    imu.advance(200000);  // 드라이버의 안정화 대기
+    imu.advance(200000);  // Driver settling delay
     imu.fifo.clear();
     imu.patternPos = 0;
     pump.onImuStarted();
@@ -222,7 +222,7 @@ struct Rig {
       imu.advance(imu.running ? 4000 : 50000);
     }
   }
-  /** 앱처럼 (syncIdx, syncT) 직선으로 ODR 추정. from번 패킷부터 */
+  /** Fit ODR to (syncIdx, syncT) pairs as the app does, starting at packet from. */
   double estimateOdr(size_t from = 0) const {
     double sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
     uint64_t tOff = 0;
@@ -242,16 +242,16 @@ struct Rig {
   }
 };
 
-// ---------------------------------------------------------------- 테스트
+// ---------------------------------------------------------------- Tests
 
 static void testConstantsAndUuids() {
   std::printf("constants & UUIDs\n");
   CHECK(MAX_SAMPLES_PER_PACKET == 19, "%u", MAX_SAMPLES_PER_PACKET);
   CHECK(SampleQueue::samplesForMtu(247) == 19, "mtu 247");
-  CHECK(SampleQueue::samplesForMtu(23) == 0, "mtu 23: 헤더도 못 담음");
+  CHECK(SampleQueue::samplesForMtu(23) == 0, "MTU 23 cannot fit a complete header and sample");
   CHECK(SampleQueue::samplesForMtu(185) == 13, "mtu 185");
-  CHECK(SampleQueue::samplesForMtu(517) == 19, "mtu 517: 19개로 제한");
-  // 바이트 배열이 문자열 UUID의 역순인지
+  CHECK(SampleQueue::samplesForMtu(517) == 19, "MTU 517 must cap the packet at 19 samples");
+  // Verify that the byte array reverses the UUID's textual order.
   auto check = [](const char* str, const uint8_t* le) {
     std::string hex;
     for (const char* c = str; *c; c++) if (*c != '-') hex += *c;
@@ -272,12 +272,12 @@ static std::string toHex(const uint8_t* b, size_t n) {
   return s;
 }
 
-/** 앱의 단위 테스트(ProtocolGoldenTest)가 같은 파일을 해석한다 → 양쪽 패킷 형식이 일치함을 보장 */
+/** The app's ProtocolGoldenTest parses the same file to verify wire compatibility. */
 static void testGoldenPacket(const char* goldenPath, const char* usbGoldenPath) {
   std::printf("golden packet\n");
   static SampleQueue q;
   q = SampleQueue();
-  // 아래 값들은 앱의 ProtocolGoldenTest.kt와 같아야 한다
+  // Keep these values in sync with ProtocolGoldenTest.kt.
   q.discontinuity(0x789ABCDEu, FLAG_FIFO_OVERRUN);
   const int16_t a[6] = {-1, 2, -32768, 32767, 1000, -1000};
   const int16_t b[6] = {100, -200, 300, -400, 500, -600};
@@ -286,8 +286,8 @@ static void testGoldenPacket(const char* goldenPath, const char* usbGoldenPath) 
   uint8_t pkt[MAX_PAYLOAD];
   uint16_t len = q.buildPacket(pkt, MAX_SAMPLES_PER_PACKET, 0xFFFE, 0xFEDCBA98u, 0x789ABCE4u);
   CHECK(len == 16 + 24, "len %u", len);
-  // 골든 파일과 비교하기 전에, 만든 패킷의 각 필드가 의도한 값인지 직접 확인
-  // (골든 파일은 이 프로그램이 갱신하므로, 파일 비교만으로는 "의도와 다른 값"을 잡지 못한다)
+  // Check generated fields directly before comparing against the golden file.
+  // This program also updates the fixture, so comparison alone could miss an incorrect field.
   CHECK(pkt[0] == 1 && pkt[1] == FLAG_FIFO_OVERRUN, "version/flags %u %u", pkt[0], pkt[1]);
   CHECK(Receiver::u16(pkt + 2) == 0xFFFE, "seq");
   CHECK(Receiver::u32(pkt + 4) == 0x789ABCDEu, "firstSampleIndex %08x", Receiver::u32(pkt + 4));
@@ -351,19 +351,19 @@ static void testQueueOverflow() {
   uint8_t pkt[MAX_PAYLOAD];
   uint16_t len = q.buildPacket(pkt, 19, 0, 0, 0);
   CHECK(Receiver::u32(pkt + 4) == SampleQueue::DROP_CHUNK, "packet first index");
-  CHECK(Receiver::u16(pkt + 16) == SampleQueue::DROP_CHUNK, "첫 샘플 값이 인덱스와 일치해야 함");
+  CHECK(Receiver::u16(pkt + 16) == SampleQueue::DROP_CHUNK, "First sample value must match its index");
   q.sent(SampleQueue::samplesInPacket(len));
-  CHECK(q.pendingFlags() == 0, "전송 후 플래그 지움");
-  // 인덱스는 뒤로 가지 않는다
+  CHECK(q.pendingFlags() == 0, "Clear flags after transmission");
+  // Indices must never move backward.
   uint32_t before = q.nextIndex();
   q.discontinuity(before - 100, FLAG_FIFO_OVERRUN);
   CHECK(q.nextIndex() == before && q.count() == 0, "discontinuity backwards");
   q.discontinuity(before + 500, 0);
   CHECK(q.nextIndex() == before + 500, "discontinuity forwards");
-  // 32비트 인덱스가 한 바퀴 도는 경계(119일 연속 동작)에서도 앞으로 간다
+  // Check forward progress across a 32-bit index wrap.
   static SampleQueue w;
   w = SampleQueue();
-  // (한 번에 2^31 이상 건너뛰는 것은 59일 넘게 꺼져 있던 경우로, 뒤로 가는 것과 구분할 수 없어 무시한다)
+  // Ignore jumps of 2^31 or more because they are indistinguishable from backward motion.
   w.discontinuity(0x7FFFFFF0u, 0);
   w.discontinuity(0xC0000000u, 0);
   w.discontinuity(0xFFFFFFF0u, 0);
@@ -389,8 +389,8 @@ static void testAccelOffsetPacket() {
 }
 
 static void checkStream(const Rig& r, const char* what) {
-  CHECK(r.rx.payloadOk, "%s: 샘플 내용이 어긋남 (워드 정렬)", what);
-  CHECK(r.rx.contiguousInPacket, "%s: 패킷 안 인덱스가 연속이 아님", what);
+  CHECK(r.rx.payloadOk, "%s: sample payload misaligned at a word boundary", what);
+  CHECK(r.rx.contiguousInPacket, "%s: noncontiguous indices within packet", what);
   for (size_t i = 1; i < r.rx.pkts.size(); i++)
     CHECK((uint16_t)(r.rx.pkts[i].seq - r.rx.pkts[i - 1].seq) == 1, "%s: seq", what);
 }
@@ -405,9 +405,9 @@ static void testNormalStream(double clockStartUs, const char* name) {
   const int64_t off = r.rx.pkts.front().offset;
   for (const auto& p : r.rx.pkts) {
     CHECK(p.flags == 0, "flags %u", p.flags);
-    CHECK(p.offset == off, "인덱스가 진짜 샘플 번호와 어긋남: %lld vs %lld", (long long)p.offset, (long long)off);
+    CHECK(p.offset == off, "Sample index differs from true sequence number: %lld vs %lld", (long long)p.offset, (long long)off);
   }
-  // 동기 쌍: syncIdx 샘플이 만들어진 진짜 시각과 syncT의 차이는 [−1 ms(틱 내림), 1샘플 + 읽기 시간]
+  // Sync timing error ranges from −1 ms (tick rounding) to one sample period plus read time.
   uint64_t tOff = 0;
   uint32_t last = 0;
   double minD = 1e9, maxD = -1e9;
@@ -419,9 +419,9 @@ static void testNormalStream(double clockStartUs, const char* name) {
     minD = d < minD ? d : minD;
     maxD = d > maxD ? d : maxD;
   }
-  CHECK(minD > -1100 && maxD < 1e6 / r.imu.odrHz + 400, "sync 시각 오차 범위 [%.0f, %.0f] us", minD, maxD);
+  CHECK(minD > -1100 && maxD < 1e6 / r.imu.odrHz + 400, "Sync timing error range [%.0f, %.0f] us", minD, maxD);
   double est = r.estimateOdr();
-  std::printf("  packets %zu, sync 오차 [%.0f, %.0f] us, 앱 방식 ODR 추정 %.4f (실제 %.4f), 포드 추정 %.3f, FIFO 최대 %u\n",
+  std::printf("  packets %zu, sync error [%.0f, %.0f] us, app ODR %.4f (actual %.4f), pod ODR %.3f, peak FIFO %u\n",
               r.rx.pkts.size(), minD, maxD, est, r.imu.odrHz, r.sync.odrHz(), r.pump.stats.maxFifoSets);
   CHECK(std::fabs(est - r.imu.odrHz) / r.imu.odrHz < 5e-5, "ODR est %.4f", est);
   CHECK(std::fabs(r.sync.odrHz() - r.imu.odrHz) < 0.2, "pod ODR %.3f", r.sync.odrHz());
@@ -429,27 +429,27 @@ static void testNormalStream(double clockStartUs, const char* name) {
 }
 
 static void testBleStall() {
-  std::printf("BLE stall 4 s (큐 넘침)\n");
+  std::printf("BLE stall for 4 s (queue overflow)\n");
   Rig r;
   r.startImu();
   r.run(10);
   const size_t before = r.rx.pkts.size();
   const int64_t off = r.rx.pkts.front().offset;
   r.sending = false;
-  r.run(4);  // 전송이 막힘. IMU 폴링은 계속
+  r.run(4);  // Block transmission while continuing to poll the IMU.
   r.sending = true;
   r.run(10);
   checkStream(r, "ble stall");
-  CHECK(r.pump.stats.overruns == 0, "IMU FIFO는 넘치지 않아야 함");
+  CHECK(r.pump.stats.overruns == 0, "Unexpected IMU FIFO overflow");
   CHECK(r.queue.droppedSamples() > 0, "dropped %u", (unsigned)r.queue.droppedSamples());
   int flagged = 0;
   for (size_t i = before; i < r.rx.pkts.size(); i++) {
     const auto& p = r.rx.pkts[i];
     if (p.flags & FLAG_PACKET_DROP) flagged++;
-    CHECK(p.offset == off, "버린 뒤에도 인덱스는 진짜 번호와 일치해야 함");
+    CHECK(p.offset == off, "Indices must still match true sample numbers after a queue drop");
   }
-  CHECK(flagged == 1, "PACKET_DROP 플래그는 한 번: %d", flagged);
-  // 인덱스 공백 = 버린 샘플 수
+  CHECK(flagged == 1, "Expected one PACKET_DROP flag, got %d", flagged);
+  // The gap in indices equals the number of dropped samples.
   uint32_t gap = 0;
   for (size_t i = 1; i < r.rx.pkts.size(); i++) gap += r.rx.pkts[i].first - (r.rx.pkts[i - 1].first + r.rx.pkts[i - 1].n);
   CHECK(gap == r.queue.droppedSamples(), "gap %u dropped %u", gap, (unsigned)r.queue.droppedSamples());
@@ -457,7 +457,7 @@ static void testBleStall() {
 }
 
 static void testFifoOverrun() {
-  std::printf("폴링 멈춤 1.5 s (IMU FIFO 오버런)\n");
+  std::printf("Polling paused for 1.5 s (IMU FIFO overrun)\n");
   Rig r;
   r.startImu();
   r.run(20);
@@ -477,15 +477,15 @@ static void testFifoOverrun() {
     int64_t d = p.offset - off;
     if (std::llabs(d) > std::llabs(worst)) worst = d;
   }
-  CHECK(flagged == 1, "FIFO_OVERRUN 플래그는 한 번: %d", flagged);
-  CHECK(std::llabs(worst) <= 3, "오버런 뒤 인덱스 오차 %lld 샘플", (long long)worst);
+  CHECK(flagged == 1, "Expected one FIFO_OVERRUN flag, got %d", flagged);
+  CHECK(std::llabs(worst) <= 3, "Index error after overrun: %lld samples", (long long)worst);
   double est = r.estimateOdr();
-  CHECK(std::fabs(est - r.imu.odrHz) / r.imu.odrHz < 1e-4, "오버런을 포함한 ODR 추정 %.4f", est);
-  std::printf("  인덱스 오차 %lld 샘플, 전체 구간 ODR 추정 %.4f (실제 %.4f)\n", (long long)worst, est, r.imu.odrHz);
+  CHECK(std::fabs(est - r.imu.odrHz) / r.imu.odrHz < 1e-4, "ODR estimate including the overrun: %.4f", est);
+  std::printf("  index error %lld samples, full-session ODR %.4f (actual %.4f)\n", (long long)worst, est, r.imu.odrHz);
 }
 
 static void testStopStart(double idleSec, double clockStartUs, const char* name) {
-  std::printf("IMU 껐다 켬 (%s)\n", name);
+  std::printf("IMU power cycle (%s)\n", name);
   Rig r(clockStartUs);
   r.startImu();
   r.run(30);
@@ -498,37 +498,37 @@ static void testStopStart(double idleSec, double clockStartUs, const char* name)
   checkStream(r, name);
   int64_t worst = 0;
   for (size_t i = before; i < r.rx.pkts.size(); i++) {
-    CHECK(r.rx.pkts[i].flags == 0, "껐다 켠 것은 유실이 아니므로 플래그 없음");
+    CHECK(r.rx.pkts[i].flags == 0, "An intentional power cycle must leave loss flags clear");
     int64_t d = r.rx.pkts[i].offset - off;
     if (std::llabs(d) > std::llabs(worst)) worst = d;
   }
-  // 꺼져 있던 동안의 샘플 수는 포드의 ODR 추정으로 계산 → 오차는 시간에 비례
+  // The pod uses its ODR estimate to count samples during downtime, so error scales with duration.
   const double tol = 3 + idleSec * r.imu.odrHz * 2e-4;
-  CHECK((double)std::llabs(worst) <= tol, "인덱스 오차 %lld 샘플 (허용 %.0f)", (long long)worst, tol);
-  CHECK(r.rx.pkts[before].first > r.rx.pkts[before - 1].first, "인덱스가 뒤로 가면 안 됨");
-  std::printf("  %.0f초 꺼짐 (%.0f 샘플) → 인덱스 오차 %lld 샘플 (포드 ODR 추정 %.5f, 재개 전 마지막 인덱스 %u, 재개 첫 인덱스 %u)\n",
+  CHECK((double)std::llabs(worst) <= tol, "Index error %lld samples (tolerance %.0f)", (long long)worst, tol);
+  CHECK(r.rx.pkts[before].first > r.rx.pkts[before - 1].first, "Sample index moved backward");
+  std::printf("  off for %.0f s (%.0f samples), index error %lld samples (pod ODR %.5f, last index %u, first resumed index %u)\n",
               idleSec, idleSec * r.imu.odrHz, (long long)worst, r.sync.odrHz(), r.rx.pkts[before - 1].first, r.rx.pkts[before].first);
 }
 
 static void testNoRolloverSensor() {
-  std::printf("묶음 읽기가 안 되는 센서 → 워드 단위로 전환\n");
+  std::printf("Burst reads unsupported, switching to word reads\n");
   Rig r;
   r.imu.rolloverWorks = false;
   r.startImu();
   r.run(5);
-  CHECK(!r.imu.burstMode(), "워드 단위 읽기로 바뀌어야 함");
-  // 전환 뒤 받은 패킷만 검사
+  CHECK(!r.imu.burstMode(), "Expected fallback to word reads");
+  // Check only packets received after the switch.
   r.rx = Receiver();
   r.run(20);
   checkStream(r, "word mode");
   CHECK(r.rx.pkts.size() > 300, "packets %zu", r.rx.pkts.size());
   const int64_t off = r.rx.pkts.front().offset;
   for (const auto& p : r.rx.pkts) CHECK(p.offset == off && p.flags == 0, "word mode stream");
-  std::printf("  realigns %u, 전환 뒤 패킷 %zu개 정상\n", (unsigned)r.pump.stats.realigns, r.rx.pkts.size());
+  std::printf("  realignments %u, valid packets after switch %zu\n", (unsigned)r.pump.stats.realigns, r.rx.pkts.size());
 }
 
 static void testReadFailure() {
-  std::printf("I2C 읽기 실패 → 복구\n");
+  std::printf("Recovery from an I2C read failure\n");
   Rig r;
   r.startImu();
   r.run(10);
@@ -537,11 +537,11 @@ static void testReadFailure() {
   r.run(10);
   checkStream(r, "read failure");
   CHECK(r.pump.stats.ioErrors == 1, "ioErrors %u", (unsigned)r.pump.stats.ioErrors);
-  CHECK(r.imu.burstMode(), "한 번의 실패로 읽기 방식을 바꾸면 안 됨");
+  CHECK(r.imu.burstMode(), "A single failure must preserve the read mode");
   int flagged = 0;
   for (const auto& p : r.rx.pkts) {
     if (p.flags & FLAG_FIFO_OVERRUN) flagged++;
-    CHECK(std::llabs(p.offset - off) <= 3, "복구 뒤 인덱스 오차 %lld", (long long)(p.offset - off));
+    CHECK(std::llabs(p.offset - off) <= 3, "Index error after recovery: %lld", (long long)(p.offset - off));
   }
   CHECK(flagged == 1, "flagged %d", flagged);
 }
@@ -554,11 +554,11 @@ int main(int argc, char** argv) {
   testQueueOverflow();
   testAccelOffsetPacket();
   testNormalStream(0, "clock 0");
-  testNormalStream(4294967296.0 - 20e6, "micros가 20초 뒤 2^32를 넘김");
+  testNormalStream(4294967296.0 - 20e6, "micros wraps at 2^32 after 20 seconds");
   testBleStall();
   testFifoOverrun();
-  testStopStart(30, 0, "30초");
-  testStopStart(2.5 * 3600, 4294967296.0 - 600e6, "2.5시간: micros가 두 번 넘김");
+  testStopStart(30, 0, "30 seconds");
+  testStopStart(2.5 * 3600, 4294967296.0 - 600e6, "2.5 hours with two micros wraps");
   testNoRolloverSensor();
   testReadFailure();
   if (g_failures) {

@@ -8,7 +8,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.0" apply false
 }
 
-// IntervalsGym과 동일한 비공개 설정 파일을 참조한다. 키를 저장소에 복사하지 않는다.
+// Read the same private configuration as IntervalsGym. Keep credentials out of version control.
 val oauthProperties = Properties()
 val oauthPropertiesFile =
     file(

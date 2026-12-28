@@ -1,5 +1,6 @@
 package com.openrunpod.intervals
 
+import com.openrunpod.ui.localized
 import android.os.SystemClock
 import com.openrunpod.algo.HeartRateHistory
 import com.openrunpod.algo.HeartRateReading
@@ -115,7 +116,7 @@ internal class IntervalsTrainingController(
                 throw error
             } catch (error: Exception) {
                 if (connection != account) return@launch
-                mutableWeek.value = IntervalsWeek(from, through, entries, error = error.localizedMessage ?: "주간 운동을 불러오지 못했습니다.")
+                mutableWeek.value = IntervalsWeek(from, through, entries, error = error.localizedMessage ?: localized("주간 운동을 불러오지 못했습니다.", "Unable to load this week's workouts."))
             }
         }
     }
@@ -296,7 +297,7 @@ internal class IntervalsTrainingController(
         mutableRun.value = state.value.copy(completion = completion.copy(awaitingSaveChoice = false))
         if (completion.workout.sport == STAIR_STEPPER) {
             if (!save) {
-                runOperation("계단 활동을 삭제했습니다.", completion.id) {
+                runOperation(localized("계단 활동을 삭제했습니다.", "Stair workout deleted."), completion.id) {
                     finishWorkoutRaw(completion.id, ended.endedAt, false).await()
                 }
             } else {
@@ -307,9 +308,9 @@ internal class IntervalsTrainingController(
             return
         }
         val message = when {
-            !save -> "인터벌 기록을 삭제했습니다."
-            account != null -> "인터벌을 저장하고 Intervals.icu에 업로드했습니다."
-            else -> "인터벌을 저장했습니다. 활동 → 기록결과에서 확인하세요."
+            !save -> localized("인터벌 기록을 삭제했습니다.", "Interval workout deleted.")
+            account != null -> localized("인터벌을 저장하고 Intervals.icu에 업로드했습니다.", "Interval workout saved and uploaded to Intervals.icu.")
+            else -> localized("인터벌을 저장했습니다. 기록 → 운동 결과에서 확인하세요.", "Interval workout saved. See History → Activities.")
         }
         runOperation(message, completion.id, marksUploaded = account != null) {
             finishWorkoutRaw(completion.id, ended.endedAt, save).await()
@@ -321,7 +322,8 @@ internal class IntervalsTrainingController(
                     throw error
                 } catch (error: Exception) {
                     throw IllegalStateException(
-                        "원시 IMU는 저장했습니다. Intervals.icu 업로드 실패 · ${error.localizedMessage ?: "연결을 확인하세요."}",
+                        localized("원시 IMU는 저장했습니다. Intervals.icu 업로드 실패", "Raw IMU saved. Intervals.icu upload failed") +
+                            " · " + (error.localizedMessage ?: localized("연결을 확인하세요.", "Check your connection.")),
                         error,
                     )
                 }
@@ -347,7 +349,7 @@ internal class IntervalsTrainingController(
     private fun savePendingResult(result: RecordedIntervalsRun, finalizeRaw: suspend () -> Unit = {}) {
         val stairAccount = pendingStairUpload
         val upload = result.workout.sport != STAIR_STEPPER || stairAccount != null
-        val success = if (upload) "Intervals.icu에 업로드했습니다." else "계단 활동을 저장했습니다."
+        val success = if (upload) localized("Intervals.icu에 업로드했습니다.", "Uploaded to Intervals.icu.") else localized("계단 활동을 저장했습니다.", "Stair workout saved.")
         runOperation(success, result.id, marksUploaded = upload) {
             finalizeRaw()
             pendingSave = result
@@ -355,7 +357,7 @@ internal class IntervalsTrainingController(
             pendingSave = null
             pendingStairUpload = null
             if (stairAccount != null) {
-                check(connection?.athleteId == stairAccount) { "Intervals.icu 계정 연결을 확인하세요." }
+                check(connection?.athleteId == stairAccount) { localized("Intervals.icu 계정 연결을 확인하세요.", "Check your Intervals.icu connection.") }
                 uploadSaved(result.id, stairAccount)
             } else if (upload) uploadSaved(result.id)
         }
@@ -363,11 +365,11 @@ internal class IntervalsTrainingController(
 
     fun upload(id: String) {
         if (active != null || endedActivity != null || pendingSave != null) return
-        runOperation("Intervals.icu에 업로드했습니다.", id) { uploadSaved(id) }
+        runOperation(localized("Intervals.icu에 업로드했습니다.", "Uploaded to Intervals.icu."), id) { uploadSaved(id) }
     }
 
     private suspend fun uploadSaved(id: String, athlete: String = connection?.athleteId
-        ?: error("Intervals.icu 업로드는 로그인 후 사용할 수 있습니다.")) {
+        ?: error(localized("Intervals.icu 업로드는 로그인 후 사용할 수 있습니다.", "Sign in to upload to Intervals.icu."))) {
         withContext(Dispatchers.IO) {
             store.upload(id, athlete) { dir, result -> repository.uploadWorkout(dir, result.name, athlete, result.workoutId, result.sport) }
         }
@@ -391,7 +393,7 @@ internal class IntervalsTrainingController(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                val message = error.localizedMessage ?: "작업을 완료하지 못했습니다."
+                val message = error.localizedMessage ?: localized("작업을 완료하지 못했습니다.", "Unable to complete the operation.")
                 mutableRun.value = state.value.copy(
                     message = message,
                     completion = state.value.completion?.let { if (it.id == id) it.copy(error = message) else it },

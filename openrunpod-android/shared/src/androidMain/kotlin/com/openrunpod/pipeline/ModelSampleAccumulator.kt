@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.protocol.PodProtocol
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -21,7 +23,7 @@ internal class ModelSampleAccumulator {
     }
 
     fun push(axes: ShortArray, offset: Int, dt: Double): Boolean {
-        require(PodProtocol.supportsSourceInterval(dt)) { "800Hz대 IMU 입력이 필요합니다." }
+        require(PodProtocol.supportsSourceInterval(dt)) { localized("800Hz대 IMU 입력이 필요합니다.", "IMU input must be 750–920 Hz.") }
         var remaining = dt * 416
         var completed = false
         while (remaining > 1e-9) {

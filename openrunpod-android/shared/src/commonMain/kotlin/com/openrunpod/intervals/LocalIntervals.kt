@@ -1,6 +1,7 @@
 package com.openrunpod.intervals
 
 import com.openrunpod.data.IntervalsWorkoutStep
+import com.openrunpod.ui.localized
 import com.openrunpod.platform.formatUs
 import kotlin.math.roundToInt
 
@@ -65,3 +66,13 @@ internal fun intervalClock(seconds: Int): String =
 
 internal fun intervalPace(speedKmh: Double): String =
     intervalClock((3600 / speedKmh).roundToInt())
+
+/** Translate generated labels at display time, including labels from older saved workouts. */
+internal fun workoutDisplayName(name: String): String = when (name) {
+    "웜업" -> localized(name, "Warm-up")
+    "휴식" -> localized(name, "Rest")
+    "쿨다운" -> localized(name, "Cool-down")
+    "계단 활동" -> localized(name, "Stairs")
+    "스텝밀" -> localized(name, "Stepmill")
+    else -> if (name.startsWith("인터벌 ")) localized(name, "Interval " + name.removePrefix("인터벌 ")) else name
+}

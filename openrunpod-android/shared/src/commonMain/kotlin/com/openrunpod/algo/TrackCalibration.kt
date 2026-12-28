@@ -1,5 +1,7 @@
 package com.openrunpod.algo
 
+import com.openrunpod.ui.localized
+
 import kotlin.math.abs
 
 internal const val TRACK_DISTANCE_M = 100.0
@@ -18,7 +20,7 @@ data class TrackCalibrationResult(
 
 internal fun calibrateTrack(startMs: Long, endMs: Long, strides: List<TrackStride>): TrackCalibrationResult {
     val durationMs = endMs - startMs
-    require(durationMs in 8_000..TRACK_MAX_MS) { "100m 구간의 시작과 도착을 다시 확인하세요." }
+    require(durationMs in 8_000..TRACK_MAX_MS) { localized("100m 구간의 시작과 도착을 다시 확인하세요.", "Check the start and finish points of the 100 m segment.") }
     var coveredMs = 0L
     var coveredUntil = startMs
     var distanceM = 0.0
@@ -34,10 +36,10 @@ internal fun calibrateTrack(startMs: Long, endMs: Long, strides: List<TrackStrid
         count++
     }
     require(count >= 8 && coveredMs >= durationMs * 0.9) {
-        "풋팟 데이터가 부족해요. 일정한 페이스로 결승선을 지난 뒤에도 잠시 달려 주세요."
+        localized("풋팟 데이터가 부족해요. 일정한 페이스로 결승선을 지난 뒤에도 잠시 달려 주세요.", "More pod data is needed. Keep running at a steady pace briefly past the finish.")
     }
     return TrackCalibrationResult(durationMs, distanceM, count).also {
-        require(it.factor in VALID_TRACK_FACTOR) { "풋팟 거리 오차가 너무 커요. 장착 상태와 100m 표식을 확인하세요." }
+        require(it.factor in VALID_TRACK_FACTOR) { localized("풋팟 거리 오차가 너무 커요. 장착 상태와 100m 표식을 확인하세요.", "Distance error is too large. Check the pod mount and the 100 m markers.") }
     }
 }
 

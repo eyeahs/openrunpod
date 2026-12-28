@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import java.io.File
 
 fun RunningSample.Companion.read(dir: File): List<RunningSample> {
@@ -10,7 +12,7 @@ fun RunningSample.Companion.read(dir: File): List<RunningSample> {
             .drop(1)
             .map { line ->
                 val c = line.split(',')
-                require(c.size >= 8) { "러닝 지표 파일의 형식이 올바르지 않습니다." }
+                require(c.size >= 8) { localized("러닝 지표 파일의 형식이 올바르지 않습니다.", "Invalid running metrics file.") }
                 RunningSample(
                     c[0].toLong(),
                     c[1].toDouble(),

@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.data.isStairActivity
 import com.openrunpod.data.SessionReplay
 import java.io.File
@@ -20,7 +22,7 @@ internal object WorkoutBlockExclusions {
         val reference = WorkoutSpeedReference(dir)
         val duration = SessionReplay.meta(dir, "recording_duration_ms")?.toLongOrNull()
         require(duration != null && reference.blocks(duration).any { it.startMs == startMs }) {
-            "종료된 워크아웃의 목표 블록을 찾을 수 없습니다."
+            localized("종료된 워크아웃의 목표 블록을 찾을 수 없습니다.", "No target blocks found for this completed workout.")
         }
         val updated = read(dir).let { if (excluded) it + startMs else it - startMs }
         val temporary = Files.createTempFile(dir.toPath(), ".excluded-", ".tmp")
@@ -55,9 +57,9 @@ internal object WorkoutBlockExclusions {
         val root = requireNotNull(archive.parentFile).canonicalFile
         val parent = File(root, source).canonicalFile
         require(parent.parentFile == root && parent.isDirectory) {
-            "원본 워크아웃이 없어 가져온 학습 구간을 검증할 수 없습니다."
+            localized("원본 워크아웃이 없어 가져온 학습 구간을 검증할 수 없습니다.", "The original workout is missing. Cannot verify imported windows.")
         }
-        require(!parent.isStairActivity()) { "계단 활동에서 가져온 학습 구간은 사용할 수 없습니다." }
+        require(!parent.isStairActivity()) { localized("계단 활동에서 가져온 학습 구간은 사용할 수 없습니다.", "Stair workout segments cannot be used for training.") }
         return allowedSampleRanges(parent)
     }
 
@@ -66,10 +68,10 @@ internal object WorkoutBlockExclusions {
         if (excluded.isEmpty()) return null
         val duration = requireNotNull(SessionReplay.meta(dir, "recording_duration_ms")?.toLongOrNull())
         val spans = WorkoutSpeedReference(dir).blocks(duration).filter { it.excluded }
-        require(spans.map { it.startMs }.toSet() == excluded) { "학습 제외 블록 정보를 확인할 수 없습니다." }
+        require(spans.map { it.startMs }.toSet() == excluded) { localized("학습 제외 블록 정보를 확인할 수 없습니다.", "Could not verify excluded workout blocks.") }
         val ranges = mutableListOf<LongRange>()
         val timing = File(dir, "packet_timing.csv")
-        require(timing.isFile) { "원본 패킷 시간 정보가 없습니다." }
+        require(timing.isFile) { localized("원본 패킷 시간 정보가 없습니다.", "Original packet timestamps are missing.") }
         var observed = false
         var lastObserved = -1L
         timing.useLines { lines ->
@@ -92,7 +94,7 @@ internal object WorkoutBlockExclusions {
                 } else ranges += first..last
             }
         }
-        require(observed) { "원본 패킷 시간 정보가 비어 있습니다." }
+        require(observed) { localized("원본 패킷 시간 정보가 비어 있습니다.", "Original packet timestamps are empty.") }
         return ranges
     }
 }

@@ -167,11 +167,11 @@ htmlcov/
 # pyenv
 # .python-version
 
-# .agents 폴더 및 하위 모든 항목 무시
+# Ignore the .agents directory and its contents.
 .agents/
 skills-lock.json
 
-# 테스트용 데이터
+# Test recordings
 records/
 /ml_records/
 

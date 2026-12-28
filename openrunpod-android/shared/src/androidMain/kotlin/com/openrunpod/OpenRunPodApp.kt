@@ -41,13 +41,13 @@ class OpenRunPodApp : Application() {
     }
 }
 
-/** 앱 전역 싱글톤. 화면 회전 등에도 BLE 연결과 기록이 유지되도록 Application에 둔다 */
+/** Keep the singleton on Application so BLE and recording survive configuration changes. */
 class AppGraph(
     app: Application,
 ) {
     val prefs = Prefs(app)
 
-    // 외부 앱 전용 폴더: Android Studio Device Explorer나 adb pull로 CSV를 꺼낼 수 있음
+    // App-specific external storage allows CSV retrieval through Device Explorer or adb pull.
     private val dataRoot: File = app.getExternalFilesDir(null) ?: app.filesDir
     val sessions = SessionStore(File(dataRoot, "sessions"), prefs::workoutTrainingSelection)
     val intervals =

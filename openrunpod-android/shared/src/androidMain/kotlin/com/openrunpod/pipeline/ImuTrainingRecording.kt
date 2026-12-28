@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.data.isStairActivity
 import com.openrunpod.algo.Vec3
 import com.openrunpod.data.IMU_SPEED_TRAINING_SOURCE
@@ -20,7 +22,7 @@ internal class ImuTrainingRecording(
     private data class Sample(val index: Long, val axes: ShortArray)
 
     init {
-        require(!dir.isStairActivity() && SessionReplay.meta(dir, "source") == IMU_SPEED_TRAINING_SOURCE) { "6축 ML 학습 기록이 필요합니다." }
+        require(!dir.isStairActivity() && SessionReplay.meta(dir, "source") == IMU_SPEED_TRAINING_SOURCE) { localized("6축 ML 학습 기록이 필요합니다.", "A six-axis ML training recording is required.") }
     }
 
     val labels = LabelLog.read(dir)
@@ -50,7 +52,7 @@ internal class ImuTrainingRecording(
     private val windows = File(dir, "training_windows.csv").readLines().let { lines ->
         require(lines.firstOrNull() == "first_idx,last_idx,seconds" && lines.size >= 2 &&
             (acceptHistoricalWindowCounts || lines.size <= RAW_WINDOWS_PER_CASE + 1)) {
-            "저장된 학습 구간 정보가 올바르지 않습니다."
+            localized("저장된 학습 구간 정보가 올바르지 않습니다.", "Invalid training window metadata.")
         }
         lines.drop(1).map { line ->
             val columns = line.split(',')
@@ -58,17 +60,17 @@ internal class ImuTrainingRecording(
             val last = columns.getOrNull(1)?.toLongOrNull()
             val seconds = columns.getOrNull(2)?.toDoubleOrNull()
             require(columns.size == 3 && first != null && first >= 0 && last != null && last >= first && last - first <= 2500 &&
-                seconds != null && seconds in 1.999..2.10) { "저장된 학습 구간 정보가 올바르지 않습니다." }
+                seconds != null && seconds in 1.999..2.10) { localized("저장된 학습 구간 정보가 올바르지 않습니다.", "Invalid training window metadata.") }
             Window(first, last, seconds)
         }.also { windows ->
-            require(windows.zipWithNext().all { (a, b) -> a.last < b.first }) { "저장된 학습 구간이 서로 겹칩니다." }
+            require(windows.zipWithNext().all { (a, b) -> a.last < b.first }) { localized("저장된 학습 구간이 서로 겹칩니다.", "Saved training windows overlap.") }
         }
     }
     private val allowedRanges = if (respectTrainingExclusions) WorkoutBlockExclusions.importedAllowedRanges(dir) else null
     private fun allowed(window: Window) = allowedRanges?.any { window.first >= it.first && window.last <= it.last } ?: true
     val windowCount get() = windows.count(::allowed)
 
-    /** 누락된 인덱스를 채우지 않고, 기록된 길이와 실제 샘플 수로 구간의 ODR을 복원한다. */
+    /** Recover interval ODR from recorded duration and actual sample count, leaving gaps in the index. */
     fun forEachSample(
         requireContiguousWindows: Boolean = false,
         onWindowEnd: () -> Unit = {},
@@ -77,7 +79,7 @@ internal class ImuTrainingRecording(
         var previous: Long? = null
         var skipped = false
         File(dir, "raw.csv").bufferedReader().use { raw ->
-            require(raw.readLine() == "idx,gx,gy,gz,ax,ay,az") { "원시 IMU 파일 형식이 올바르지 않습니다." }
+            require(raw.readLine() == "idx,gx,gy,gz,ax,ay,az") { localized("원시 IMU 파일 형식이 올바르지 않습니다.", "Invalid raw IMU file.") }
             for (window in windows) {
                 val samples = ArrayList<Sample>()
                 var lastRead = window.first - 1
@@ -86,19 +88,19 @@ internal class ImuTrainingRecording(
                     val index = columns?.firstOrNull()?.toLongOrNull()
                     require(columns?.size == 7 && index != null && index > lastRead && index <= window.last &&
                         (samples.isNotEmpty() || index == window.first)) {
-                        "저장된 학습 구간과 원시 IMU 샘플이 일치하지 않습니다."
+                        localized("저장된 학습 구간과 원시 IMU 샘플이 일치하지 않습니다.", "Saved windows do not match the raw IMU samples.")
                     }
                     val axes = ShortArray(6) { axis ->
-                        requireNotNull(columns[axis + 1].toShortOrNull()) { "원시 IMU 샘플 값이 올바르지 않습니다." }
+                        requireNotNull(columns[axis + 1].toShortOrNull()) { localized("원시 IMU 샘플 값이 올바르지 않습니다.", "Invalid raw IMU reading.") }
                     }
                     samples += Sample(index, axes)
                     lastRead = index
                 }
                 require(!requireContiguousWindows || samples.size.toLong() == window.last - window.first + 1) {
-                    "연속된 학습 구간이 필요합니다."
+                    localized("연속된 학습 구간이 필요합니다.", "Continuous training windows are required.")
                 }
                 val dt = window.seconds / samples.size
-                require(PodProtocol.supportsSourceInterval(dt)) { "800Hz대 IMU 학습 구간이 필요합니다." }
+                require(PodProtocol.supportsSourceInterval(dt)) { localized("800Hz대 IMU 학습 구간이 필요합니다.", "Training windows must use 750–920 Hz IMU input.") }
                 if (!allowed(window)) {
                     skipped = true
                     continue
@@ -111,7 +113,7 @@ internal class ImuTrainingRecording(
                 }
                 onWindowEnd()
             }
-            require(raw.readLine() == null) { "학습 구간에 속하지 않는 원시 IMU 샘플이 있습니다." }
+            require(raw.readLine() == null) { localized("학습 구간에 속하지 않는 원시 IMU 샘플이 있습니다.", "Some raw IMU samples fall outside training windows.") }
         }
     }
 

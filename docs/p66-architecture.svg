@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="2136" viewBox="0 0 1120 2136" role="img" aria-labelledby="title desc" lang="en">
+<title id="title">P66 treadmill speed estimation</title>
+<desc id="desc">The Android app feeds P24 and a two-second speed estimate into P66. Six band-specific GRU states inform cycle speed and change detection. The final correction is limited to 0.8 km/h in the direction of the two-second estimate.</desc>
+<g font-family="Arial, Helvetica, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+<rect x="0" y="0" width="1120" height="2136" rx="0" fill="#f5f9f8" stroke="none" stroke-width="1.6"/>
+<!-- Android live input -->
+<rect x="0" y="0" width="1120" height="126" rx="0" fill="#102f39" stroke="none" stroke-width="1.6"/>
+<text x="42" y="59" font-size="45" font-weight="700" fill="#98f1d8" text-anchor="start">P66</text>
+<text x="159" y="58" font-size="36" font-weight="700" fill="#ffffff" text-anchor="start">Treadmill speed</text>
+<text x="43" y="98" font-size="21" font-weight="500" fill="#c5e7e6" text-anchor="start">Android  /  8-second window  /  1-second updates</text>
+<rect x="699" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="747" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="795" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="843" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="891" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<rect x="939" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<rect x="987" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<rect x="1035" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<text x="699" y="91" font-size="18" font-weight="600" fill="#d7efea" text-anchor="start">−8 s</text>
+<text x="888" y="91" font-size="18" font-weight="600" fill="#d7efea" text-anchor="middle">−4 s</text>
+<text x="1076" y="91" font-size="18" font-weight="700" fill="#98f1d8" text-anchor="end">Now</text>
+<rect x="40" y="152" width="1040" height="99" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="66" y="191" font-size="26" font-weight="700" fill="#102f39" text-anchor="start">Foot pod  ·  6-axis IMU</text>
+<text x="1053" y="190" font-size="21" font-weight="700" fill="#006c65" text-anchor="end">833 Hz nominal  →  416 time-weighted cells/s</text>
+<text x="66" y="225" font-size="21" font-weight="400" fill="#3d5964" text-anchor="start">3 accelerometer axes  +  3 gyroscope axes  +  6 saturation masks</text>
+<text x="1053" y="225" font-size="21" font-weight="700" fill="#006c65" text-anchor="end">8 × 12 × 416</text>
+<path d="M293 252V281" stroke="#557780" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M286 277h14l-7 11Z" fill="#557780"/>
+<path d="M827 252V281" stroke="#557780" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M820 277h14l-7 11Z" fill="#557780"/>
+<!-- Trainable speed model and the Android feature extractor -->
+<rect x="40" y="289" width="506" height="249" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="63" y="306" width="68" height="33" rx="8" fill="#e3eefb" stroke="none" stroke-width="1.6"/>
+<text x="97" y="329" font-size="19" font-weight="700" fill="#235e98" text-anchor="middle">P24</text>
+<text x="145" y="332" font-size="25" font-weight="700" fill="#153641" text-anchor="start">Base speed</text>
+<text x="64" y="369" font-size="20" font-weight="700" fill="#235e98" text-anchor="start">mamba-speed.onnx</text>
+<text x="64" y="402" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">IMU, cycles, quality, context and support</text>
+<text x="64" y="432" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">FiLM history  +  2 s and 4 s local estimates</text>
+<text x="64" y="462" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Cycle TCN and ridge regression  →  fusion</text>
+<rect x="60" y="481" width="466" height="40" rx="8" fill="#ebf3fc" stroke="none" stroke-width="1.6"/>
+<text x="293" y="508" font-size="20" font-weight="700" fill="#235e98" text-anchor="middle">B = P24 speed  ·  L = local2 (last 2 s)</text>
+<rect x="574" y="289" width="506" height="249" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="598" y="332" font-size="25" font-weight="700" fill="#153641" text-anchor="start">Stride extraction</text>
+<text x="598" y="369" font-size="20" font-weight="700" fill="#006c65" text-anchor="start">Keep the original IMU window</text>
+<text x="598" y="402" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Integrate motion between stance points.</text>
+<text x="598" y="432" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Keep strides lasting 0.43 to 1.35 s.</text>
+<text x="598" y="462" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">If fewer than two, relax stance detection.</text>
+<rect x="594" y="481" width="466" height="40" rx="8" fill="#e6f5f1" stroke="none" stroke-width="1.6"/>
+<text x="827" y="508" font-size="20" font-weight="700" fill="#006c65" text-anchor="middle">Up to 19 strides  ·  13 features per stride</text>
+<path d="M293 539V569" stroke="#235e98" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M286 565h14l-7 11Z" fill="#235e98"/>
+<path d="M827 539V569" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M820 565h14l-7 11Z" fill="#006c65"/>
+<!-- P66 ONNX input names and shapes, including batch dimension -->
+<rect x="26" y="577" width="1068" height="1532" rx="23" fill="#e8f2f1" stroke="#a8c9c6" stroke-width="1.6"/>
+<text x="77" y="623" font-size="29" font-weight="700" fill="#006c65" text-anchor="start">p66.onnx</text>
+<text x="241" y="622" font-size="23" font-weight="700" fill="#153641" text-anchor="start">Frozen speed correction</text>
+<text x="1044" y="623" font-size="18" font-weight="600" fill="#3d5964" text-anchor="end">Input shapes  ·  batch size 1</text>
+<rect x="76" y="647" width="206" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="179" y="679" font-size="21" font-weight="700" fill="#235e98" text-anchor="middle">base (B, L)</text>
+<text x="179" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 2</text>
+<rect x="295" y="647" width="263" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="426.5" y="679" font-size="21" font-weight="700" fill="#006c65" text-anchor="middle">imu</text>
+<text x="426.5" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 8 × 12 × 416</text>
+<rect x="571" y="647" width="231" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="686.5" y="679" font-size="21" font-weight="700" fill="#54449b" text-anchor="middle">cycles</text>
+<text x="686.5" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 19 × 13</text>
+<rect x="815" y="647" width="229" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="929.5" y="679" font-size="21" font-weight="700" fill="#54449b" text-anchor="middle">times (start, end)</text>
+<text x="929.5" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 19 × 2</text>
+<path d="M76 687H51V2016H68" stroke="#235e98" stroke-width="2.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M65 2009v14l11 -7Z" fill="#235e98"/>
+<path d="M426 728V761" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M419 757h14l-7 11Z" fill="#006c65"/>
+<path d="M686 728V746H1068V1139H560" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M929 728V746" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="929" cy="746" r="4.5" fill="#54449b"/>
+<!-- One token per completed window in each of six frequency bands -->
+<rect x="76" y="769" width="968" height="339" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="101" y="788" width="68" height="33" rx="8" fill="#d9f4ed" stroke="none" stroke-width="1.6"/>
+<text x="135" y="811" font-size="19" font-weight="700" fill="#006c65" text-anchor="middle">P43</text>
+<text x="183" y="814" font-size="25" font-weight="700" fill="#153641" text-anchor="start">Six frequency bands</text>
+<text x="1019" y="813" font-size="20" font-weight="600" fill="#006c65" text-anchor="end">Hann window  ·  Fourier projection</text>
+<text x="101" y="851" font-size="18" font-weight="600" fill="#3d5964" text-anchor="start">Band limits (Hz)</text>
+<text x="595" y="851" font-size="18" font-weight="600" fill="#3d5964" text-anchor="middle">Completed windows in 8 s</text>
+<text x="1019" y="851" font-size="18" font-weight="600" fill="#3d5964" text-anchor="end">Length × count per band</text>
+<text x="101" y="888" font-size="21" font-weight="700" fill="#153641" text-anchor="start">1–2    /    2–4    /    4–8</text>
+<path d="M403 881h384" stroke="#006c65" stroke-width="19" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="44 4" style="stroke-linecap:butt"/>
+<text x="1019" y="888" font-size="20" font-weight="700" fill="#006c65" text-anchor="end">1 s × 8</text>
+<text x="101" y="928" font-size="21" font-weight="700" fill="#153641" text-anchor="start">8–16    /    16–32</text>
+<path d="M403 921h384" stroke="#226ead" stroke-width="19" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="20 4" style="stroke-linecap:butt"/>
+<text x="1019" y="928" font-size="20" font-weight="700" fill="#226ead" text-anchor="end">500 ms × 16</text>
+<text x="101" y="968" font-size="21" font-weight="700" fill="#153641" text-anchor="start">32–208</text>
+<path d="M403 961h384" stroke="#54449b" stroke-width="19" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4.2 1.8" style="stroke-linecap:butt"/>
+<text x="1019" y="968" font-size="20" font-weight="700" fill="#54449b" text-anchor="end">125 ms × 64</text>
+<path d="M101 989H1019" stroke="#d1e1e1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="560" y="1023" font-size="21" font-weight="600" fill="#153641" text-anchor="middle">6 log powers  +  6 mask averages  +  4 learned band features</text>
+<text x="560" y="1058" font-size="21" font-weight="700" fill="#006c65" text-anchor="middle">Linear 16 → SiLU → GRU 16  ·  Shared weights, separate state for each band</text>
+<text x="560" y="1088" font-size="18" font-weight="400" fill="#3d5964" text-anchor="middle">P52 uses only band windows completed by the end of each stride.</text>
+<!-- Per-stride estimates and the two independent four-second encodings -->
+<path d="M560 1109V1139H311" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="560" cy="1139" r="4.5" fill="#006c65"/>
+<circle cx="809" cy="1139" r="4.5" fill="#54449b"/>
+<path d="M311 1139V1158" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M304 1154h14l-7 11Z" fill="#006c65"/>
+<path d="M809 1139V1158" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M802 1154h14l-7 11Z" fill="#54449b"/>
+<rect x="76" y="1166" width="470" height="232" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="574" y="1166" width="470" height="232" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="99" y="1183" width="68" height="33" rx="8" fill="#d9f4ed" stroke="none" stroke-width="1.6"/>
+<text x="133" y="1206" font-size="19" font-weight="700" fill="#006c65" text-anchor="middle">P52</text>
+<text x="181" y="1209" font-size="25" font-weight="700" fill="#153641" text-anchor="start">Speed per stride</text>
+<rect x="597" y="1183" width="68" height="33" rx="8" fill="#ede9fc" stroke="none" stroke-width="1.6"/>
+<text x="631" y="1206" font-size="19" font-weight="700" fill="#54449b" text-anchor="middle">P57</text>
+<text x="679" y="1209" font-size="25" font-weight="700" fill="#153641" text-anchor="start">Change across halves</text>
+<text x="100" y="1246" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">13 stride features + cadence → 14 inputs</text>
+<text x="100" y="1277" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">14 → 24  ·  Attention over available bands</text>
+<text x="100" y="1308" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">FiLM → 16  ·  Predict length correction Δs</text>
+<text x="100" y="1343" font-size="21" font-weight="700" fill="#006c65" text-anchor="start">v = 3.6 × (length + Δs) / duration</text>
+<text x="100" y="1375" font-size="20" font-weight="700" fill="#006c65" text-anchor="start">Uncertainty σ  ·  0.15–2.0 km/h</text>
+<text x="598" y="1246" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Reset the GRU for the second 4 s.</text>
+<text x="598" y="1277" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">6 band tokens + 1 stride token per half</text>
+<text x="598" y="1308" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Cross-attention in both directions</text>
+<text x="598" y="1343" font-size="21" font-weight="700" fill="#54449b" text-anchor="start">Shared head  ·  224 → 32 → 16 → 2</text>
+<text x="598" y="1375" font-size="20" font-weight="700" fill="#54449b" text-anchor="start">Signed change d  ·  Probability p</text>
+<path d="M311 1399V1428" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M304 1424h14l-7 11Z" fill="#006c65"/>
+<path d="M809 1399V1428" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M802 1424h14l-7 11Z" fill="#54449b"/>
+<!-- Eligibility for trend estimation -->
+<rect x="76" y="1436" width="968" height="88" rx="16" fill="#102f39" stroke="none" stroke-width="1.6"/>
+<text x="560" y="1473" font-size="23" font-weight="700" fill="#ffffff" text-anchor="middle">At least one full stride in each 4 s half and at least five in total?</text>
+<text x="560" y="1504" font-size="19" font-weight="400" fill="#c5e7e6" text-anchor="middle">Count only valid strides that do not cross the 4 s boundary.</text>
+<path d="M353 1525V1568" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M346 1564h14l-7 11Z" fill="#006c65"/>
+<path d="M848 1525V1568" stroke="#924b0b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M841 1564h14l-7 11Z" fill="#924b0b"/>
+<text x="368" y="1555" font-size="19" font-weight="700" fill="#006c65" text-anchor="start">Yes</text>
+<text x="863" y="1555" font-size="19" font-weight="700" fill="#924b0b" text-anchor="start">No</text>
+<!-- Posterior over a steady state and two types of ramps at each eligible onset -->
+<rect x="76" y="1576" width="554" height="319" rx="16" fill="#ffffff" stroke="#74b7ab" stroke-width="1.6"/>
+<rect x="99" y="1593" width="68" height="33" rx="8" fill="#d9f4ed" stroke="none" stroke-width="1.6"/>
+<text x="133" y="1616" font-size="19" font-weight="700" fill="#006c65" text-anchor="middle">P66</text>
+<text x="181" y="1619" font-size="25" font-weight="700" fill="#153641" text-anchor="start">Estimate the trend</text>
+<text x="100" y="1655" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Test a linear ramp and a 2 s capped ramp</text>
+<text x="100" y="1683" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">at each stride midpoint except the last.</text>
+<text x="100" y="1711" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Weight by duration / σ²  ·  Reweight once with t₄</text>
+<text x="100" y="1739" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">9 fit features + 4 from P57 → 16 (SiLU) → 1</text>
+<text x="100" y="1767" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Score = log prior odds + log Bayes factor +</text>
+<text x="100" y="1795" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">8 × tanh(network output)</text>
+<text x="100" y="1829" font-size="20" font-weight="600" fill="#006c65" text-anchor="start">Softmax → posterior-weighted correction R</text>
+<rect x="94" y="1853" width="518" height="31" rx="7" fill="#e1f5ef" stroke="none" stroke-width="1.6"/>
+<text x="353" y="1876" font-size="20" font-weight="700" fill="#006c65" text-anchor="middle">1 − P(steady) ≥ 0.5 → limit(R)</text>
+<!-- Fallback uses the signed change and probability from P57 -->
+<rect x="652" y="1576" width="392" height="319" rx="16" fill="#fffbf3" stroke="#d8b78e" stroke-width="1.6"/>
+<rect x="674" y="1593" width="68" height="33" rx="8" fill="#f9e8ce" stroke="none" stroke-width="1.6"/>
+<text x="708" y="1616" font-size="19" font-weight="700" fill="#924b0b" text-anchor="middle">P57</text>
+<text x="756" y="1619" font-size="25" font-weight="700" fill="#153641" text-anchor="start">Fallback</text>
+<text x="675" y="1655" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Use d and p from the two halves.</text>
+<text x="675" y="1700" font-size="21" font-weight="700" fill="#924b0b" text-anchor="start">|d| ≥ 0.3 km/h  and  p &gt; 0.5</text>
+<text x="675" y="1744" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">Scale by the change probability.</text>
+<text x="675" y="1779" font-size="21" font-weight="700" fill="#924b0b" text-anchor="start">gain = 2p − 1</text>
+<text x="675" y="1829" font-size="19" font-weight="600" fill="#924b0b" text-anchor="start">Apply gain after limiting the change.</text>
+<rect x="670" y="1853" width="356" height="31" rx="7" fill="#faecd6" stroke="none" stroke-width="1.6"/>
+<text x="848" y="1876" font-size="20" font-weight="700" fill="#924b0b" text-anchor="middle">gain × limit(0.75 × d)</text>
+<path d="M353 1896V1932" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M346 1928h14l-7 11Z" fill="#006c65"/>
+<path d="M848 1896V1932" stroke="#924b0b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M841 1928h14l-7 11Z" fill="#924b0b"/>
+<!-- Both paths use the same directional limit based on B and L -->
+<rect x="76" y="1940" width="968" height="142" rx="16" fill="#102f39" stroke="none" stroke-width="1.6"/>
+<text x="560" y="1986" font-size="31" font-weight="700" fill="#98f1d8" text-anchor="middle">Speed  =  B + correction   (km/h)</text>
+<text x="560" y="2026" font-size="21" font-weight="600" fill="#ffffff" text-anchor="middle">limit(x) allows up to 0.8 km/h toward L, without going past L.</text>
+<text x="560" y="2059" font-size="19" font-weight="400" fill="#c5e7e6" text-anchor="middle">If the chosen branch fails its threshold or points away from L, the speed stays at B.</text>
+</g>
+</svg>

@@ -158,7 +158,7 @@ internal class BlockMotionTracker(initialPosition: Vec3) {
             if (fallbackAttitude != null) {
                 integrateFallback(block, initialBias)
             } else if (duration > 1.25 && velocity.norm() * duration > 0.45) {
-                // 오래 누적된 속도 추정은 필터 이동량으로 이어 가고 기존 좌표는 유지한다.
+                // Continue a long-running velocity estimate with filtered displacement while preserving the current coordinates.
                 fallbackAttitude = localAttitude
                 fallbackGravity = gravity
             } else {

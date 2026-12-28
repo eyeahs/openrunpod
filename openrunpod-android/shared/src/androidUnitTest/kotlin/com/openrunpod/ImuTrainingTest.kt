@@ -543,7 +543,7 @@ class ImuTrainingTest {
     fun cancellingExerciseDiscardsAcceptedWindowsAndAllowsRetry() {
         val prefs = Prefs(MemoryPreferences())
         val store = SessionStore(temp.newFolder())
-        val trainer = createImuTraining(prefs, store) { error("취소한 운동을 학습 대상으로 알렸습니다.") }
+        val trainer = createImuTraining(prefs, store) { error("Canceled workout was submitted for training.") }
         val case = RawSpeedCase(0, 9)
         trainer.startCase(case, 0L)
         repeat(200) { i ->
@@ -563,7 +563,7 @@ class ImuTrainingTest {
     fun validationCaptureIsStoredWithoutUpdatingTraining() = runBlocking {
         val prefs = Prefs(MemoryPreferences())
         val store = SessionStore(temp.newFolder())
-        val trainer = createImuTraining(prefs, store) { error("검증 기록이 자동 학습을 요청했습니다.") }
+        val trainer = createImuTraining(prefs, store) { error("Validation recording triggered automatic training.") }
         val case = RawSpeedCase(1, 7)
         trainer.startCase(case, 0L, purpose = TreadmillCapture.Validation, gait = TreadmillGait.Running)
         repeat(6000) { i ->

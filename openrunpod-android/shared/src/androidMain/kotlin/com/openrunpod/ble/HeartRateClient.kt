@@ -1,5 +1,7 @@
 package com.openrunpod.ble
 
+import com.openrunpod.ui.localized
+
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -26,7 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-/** 포드와 별도 GATT 연결을 사용한다. 검색 결과에서 사용자가 선택한 심박계에만 연결한다. */
+/** Use a separate GATT connection for the heart rate monitor selected from the scan results. */
 @SuppressLint("MissingPermission")
 class HeartRateClient(
     private val context: Context,
@@ -53,11 +55,11 @@ class HeartRateClient(
                 try {
                     manager?.adapter?.bluetoothLeScanner
                 } catch (_: SecurityException) {
-                    scanFailure("블루투스 권한을 확인하세요.")
+                    scanFailure(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions."))
                     return@onMain
                 }
             if (scanner == null) {
-                mutableScan.value = HeartRateScanState.Failed("블루투스를 켜세요.")
+                mutableScan.value = HeartRateScanState.Failed(localized("블루투스를 켜세요.", "Turn on Bluetooth."))
                 return@onMain
             }
             val callback =
@@ -71,16 +73,16 @@ class HeartRateClient(
                             val device =
                                 HeartRateDevice(
                                     result.device.address,
-                                    result.scanRecord?.deviceName ?: result.device.name ?: "심박계",
+                                    result.scanRecord?.deviceName ?: result.device.name ?: localized("심박계", "Heart rate monitor"),
                                 )
                             devices[device.address] = device
                             mutableScan.value = HeartRateScanState.Searching(devices.values.toList())
-                        }.onFailure { scanFailure("블루투스 권한을 확인하세요.") }
+                        }.onFailure { scanFailure(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions.")) }
                     }
 
                     override fun onScanFailed(errorCode: Int) =
                         onMain {
-                            if (scanCallback === this) scanFailure("검색 실패 ($errorCode)")
+                            if (scanCallback === this) scanFailure(localized("검색 실패 ($errorCode)", "Scan failed ($errorCode)"))
                         }
                 }
             try {
@@ -93,9 +95,9 @@ class HeartRateClient(
                 )
                 main.postDelayed(scanTimeout, 15_000)
             } catch (_: SecurityException) {
-                scanFailure("블루투스 권한을 확인하세요.")
+                scanFailure(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions."))
             } catch (_: IllegalStateException) {
-                scanFailure("블루투스 검색을 시작하지 못했습니다.")
+                scanFailure(localized("블루투스 검색을 시작하지 못했습니다.", "Could not start Bluetooth scan."))
             }
         }
 
@@ -124,15 +126,15 @@ class HeartRateClient(
             try {
                 val device = manager?.adapter?.getRemoteDevice(address)
                 if (device == null) {
-                    fail("심박계를 찾을 수 없습니다.")
+                    fail(localized("심박계를 찾을 수 없습니다.", "Heart rate monitor not found."))
                     return@onMain
                 }
-                selected = devices[address] ?: HeartRateDevice(address, device.name ?: "심박계")
+                selected = devices[address] ?: HeartRateDevice(address, device.name ?: localized("심박계", "Heart rate monitor"))
                 openGatt(device)
             } catch (_: IllegalArgumentException) {
-                fail("심박계 주소가 올바르지 않습니다.")
+                fail(localized("심박계 주소가 올바르지 않습니다.", "Invalid heart rate monitor address."))
             } catch (_: SecurityException) {
-                fail("블루투스 권한을 확인하세요.")
+                fail(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions."))
             }
         }
 
@@ -142,7 +144,7 @@ class HeartRateClient(
             mutableState.value = HeartRateState.Idle
         }
 
-    /** 서비스 종료 후에도 실패 이유는 화면에 남긴다. */
+    /** Keep the failure reason visible after the service stops. */
     fun release() =
         onMain {
             releaseNow()
@@ -163,18 +165,18 @@ class HeartRateClient(
             mutableState.value = HeartRateState.Connecting(target)
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, main)
             if (gatt == null) {
-                fail("심박계 연결을 시작하지 못했습니다.")
+                fail(localized("심박계 연결을 시작하지 못했습니다.", "Could not connect to the heart rate monitor."))
                 return
             }
             main.postDelayed(setupTimeout, 20_000)
         } catch (_: SecurityException) {
-            fail("블루투스 권한을 확인하세요.")
+            fail(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions."))
         }
     }
 
     private val setupTimeout =
         Runnable {
-            if (mutableState.value is HeartRateState.Connecting) fail("심박계 연결 시간 초과. 다시 연결하세요.")
+            if (mutableState.value is HeartRateState.Connecting) fail(localized("심박계 연결 시간 초과. 다시 연결하세요.", "Heart rate monitor connection timed out. Reconnect to try again."))
         }
     private val reconnect =
         Runnable {
@@ -182,9 +184,9 @@ class HeartRateClient(
             if (target != null && mutableState.value is HeartRateState.Reconnecting) {
                 try {
                     val device = manager?.adapter?.getRemoteDevice(target.address)
-                    if (device != null) openGatt(device) else fail("블루투스를 켜세요.")
+                    if (device != null) openGatt(device) else fail(localized("블루투스를 켜세요.", "Turn on Bluetooth."))
                 } catch (_: SecurityException) {
-                    fail("블루투스 권한을 확인하세요.")
+                    fail(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions."))
                 }
             }
         }
@@ -218,7 +220,7 @@ class HeartRateClient(
             mutableState.value = HeartRateState.Reconnecting(target)
             main.postDelayed(reconnect, 2_000)
         } else {
-            fail("심박계 연결 끊김 ($status). 다시 연결하세요.")
+            fail(localized("심박계 연결 끊김 ($status). 다시 연결하세요.", "Heart rate monitor disconnected ($status). Reconnect to try again."))
         }
     }
 
@@ -234,9 +236,9 @@ class HeartRateClient(
                     reconnectOrFail(status)
                 } else if (newState == BluetoothProfile.STATE_CONNECTED) {
                     try {
-                        if (!g.discoverServices()) fail("심박계 서비스 검색 실패")
+                        if (!g.discoverServices()) fail(localized("심박계 서비스 검색 실패", "Heart rate service discovery failed."))
                     } catch (_: SecurityException) {
-                        fail("블루투스 권한을 확인하세요.")
+                        fail(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions."))
                     }
                 }
             }
@@ -247,14 +249,14 @@ class HeartRateClient(
             ) {
                 if (gatt !== g) return
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    fail("심박계 서비스 검색 실패 ($status)")
+                    fail(localized("심박계 서비스 검색 실패 ($status)", "Heart rate service discovery failed ($status)."))
                     return
                 }
                 try {
                     val characteristic = g.getService(SERVICE_UUID)?.getCharacteristic(MEASUREMENT_UUID)
                     val descriptor = characteristic?.getDescriptor(CCCD_UUID)
                     if (characteristic == null || descriptor == null || !g.setCharacteristicNotification(characteristic, true)) {
-                        fail("표준 BLE 심박 서비스를 찾을 수 없습니다.")
+                        fail(localized("표준 BLE 심박 서비스를 찾을 수 없습니다.", "Standard BLE heart rate service not found."))
                         return
                     }
                     val bytes = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
@@ -265,9 +267,9 @@ class HeartRateClient(
                             @Suppress("DEPRECATION")
                             (descriptor.setValue(bytes) && g.writeDescriptor(descriptor))
                         }
-                    if (!accepted) fail("심박 알림 설정 실패")
+                    if (!accepted) fail(localized("심박 알림 설정 실패", "Could not enable heart rate notifications."))
                 } catch (_: SecurityException) {
-                    fail("블루투스 권한을 확인하세요.")
+                    fail(localized("블루투스 권한을 확인하세요.", "Check Bluetooth permissions."))
                 }
             }
 
@@ -278,7 +280,7 @@ class HeartRateClient(
             ) {
                 if (gatt !== g || descriptor.uuid != CCCD_UUID || descriptor.characteristic.uuid != MEASUREMENT_UUID) return
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    fail("심박 알림 설정 실패 ($status)")
+                    fail(localized("심박 알림 설정 실패 ($status)", "Could not enable heart rate notifications ($status)."))
                     return
                 }
                 main.removeCallbacks(setupTimeout)

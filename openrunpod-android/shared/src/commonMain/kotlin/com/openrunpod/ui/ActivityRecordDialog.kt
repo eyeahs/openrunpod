@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +63,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToLong
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun ActivityRecordDialog(vm: MainViewModel, session: SessionSummary, onClose: () -> Unit) {
     var result by remember(session.id) { mutableStateOf<ActivityRecordResult?>(null) }
     val replayed = remember(session.id) { mutableStateListOf<SpeedReplayPoint>() }
@@ -83,7 +86,7 @@ internal fun ActivityRecordDialog(vm: MainViewModel, session: SessionSummary, on
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message ?: "활동 기록을 읽지 못했습니다."
+            error = failure.message ?: localized("활동 기록을 읽지 못했습니다.", "Could not read activity.")
         } finally {
             replaying = false
         }
@@ -103,42 +106,42 @@ internal fun ActivityRecordDialog(vm: MainViewModel, session: SessionSummary, on
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("활동 수행 블록", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onClose) { Text("닫기") }
+                    Text(localized("활동 수행 블록", "Activity blocks"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = onClose) { Text(localized("닫기", "Close")) }
                 }
                 HorizontalDivider()
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(session.name, style = MaterialTheme.typography.titleMedium)
-                            Text("총 수행 시간 ${formatActivityTime(duration)}", style = MaterialTheme.typography.bodySmall)
+                            Text(localized("총 수행 시간 ${formatActivityTime(duration)}", "Duration ${formatActivityTime(duration)}"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            GraphLegend("목표 블록", MaterialTheme.colorScheme.tertiary.copy(alpha = .5f))
-                            GraphLegend("측정 속도 (km/h)", MaterialTheme.colorScheme.primary)
-                            GraphLegend("학습 제외", MaterialTheme.colorScheme.outline)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GraphLegend(localized("목표 블록", "Targets"), MaterialTheme.colorScheme.tertiary.copy(alpha = .5f))
+                            GraphLegend(localized("측정 속도 (km/h)", "Speed (km/h)"), MaterialTheme.colorScheme.primary)
+                            GraphLegend(localized("학습 제외", "Excluded"), MaterialTheme.colorScheme.outline)
                         }
                         ActivitySpeedGraph(blocks, points, duration, selectedStart) { saveError = null; selectedStart = it }
                         if (loaded == null && error == null) {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Text("기록 불러오는 중", style = MaterialTheme.typography.bodySmall)
+                            Text(localized("기록 불러오는 중", "Loading record"), style = MaterialTheme.typography.bodySmall)
                         } else if (replaying) {
                             val fraction = if (duration > 0) ((replayed.lastOrNull()?.seconds ?: 0.0) * 1000 / duration).toFloat().coerceIn(0f, 1f) else 0f
                             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                            Text("저장된 측정값이 없어 원시 IMU에서 순차 계산 중", style = MaterialTheme.typography.bodySmall)
+                            Text(localized("저장된 측정값이 없어 원시 IMU에서 순차 계산 중", "Calculating speed from raw IMU data because no readings were saved"), style = MaterialTheme.typography.bodySmall)
                         } else if (points.none { it.speedKmh != null } && error == null) {
-                            Text("표시할 측정 속도 기록이 없습니다.", style = MaterialTheme.typography.bodySmall)
+                            Text(localized("표시할 측정 속도 기록이 없습니다.", "No recorded speed readings."), style = MaterialTheme.typography.bodySmall)
                         } else if (replayed.isNotEmpty()) {
-                            Text("현재 모델로 다시 계산한 속도", style = MaterialTheme.typography.bodySmall)
+                            Text(localized("현재 모델로 다시 계산한 속도", "Speed recalculated with the current model"), style = MaterialTheme.typography.bodySmall)
                         }
                         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                     if (blocks.isNotEmpty()) {
                         item {
-                            Text("수행 블록", style = MaterialTheme.typography.titleMedium)
-                            Text("그래프 또는 블록을 눌러 학습 제외 설정", style = MaterialTheme.typography.bodySmall)
+                            Text(localized("수행 블록", "Blocks"), style = MaterialTheme.typography.titleMedium)
+                            Text(localized("그래프 또는 블록을 눌러 학습 제외 설정", "Tap the graph or a block to exclude it from training"), style = MaterialTheme.typography.bodySmall)
                         }
                         itemsIndexed(blocks, key = { _, block -> block.startMs }) { index, block ->
                             val mean = blockMean(block, points)
@@ -153,18 +156,18 @@ internal fun ActivityRecordDialog(vm: MainViewModel, session: SessionSummary, on
                                     RoundedCornerShape(3.dp),
                                 ))
                                 Column(Modifier.weight(1f)) {
-                                    Text("블록 ${index + 1} · ${formatActivityTime(block.startMs)} – ${formatActivityTime(block.endMs)}",
+                                    Text(localized("블록 ${index + 1} · ${formatActivityTime(block.startMs)} – ${formatActivityTime(block.endMs)}", "Block ${index + 1} · ${formatActivityTime(block.startMs)} – ${formatActivityTime(block.endMs)}"),
                                         style = MaterialTheme.typography.labelMedium)
-                                    Text(block.speedKmh?.let { formatUs("목표 %.1f km/h", it) } ?: "목표 속도 없음")
+                                    Text(block.speedKmh?.let { formatUs(localized("목표 %.1f km/h", "Target %.1f km/h"), it) } ?: localized("목표 속도 없음", "No target speed"))
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(mean?.let { formatUs("%.1f km/h", it) } ?: "—")
-                                    Text(if (block.excluded) "학습 제외" else "측정 평균", style = MaterialTheme.typography.labelSmall)
+                                    Text(if (block.excluded) localized("학습 제외", "Excluded") else localized("측정 평균", "Mean speed"), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
                     } else if (loaded != null) {
-                        item { Text("저장된 목표 블록이 없는 활동입니다.", style = MaterialTheme.typography.bodySmall) }
+                        item { Text(localized("저장된 목표 블록이 없는 활동입니다.", "No target blocks saved for this activity."), style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
@@ -173,12 +176,12 @@ internal fun ActivityRecordDialog(vm: MainViewModel, session: SessionSummary, on
     selected?.let { block ->
         AlertDialog(
             onDismissRequest = { if (!saving) { selectedStart = null; saveError = null } },
-            title = { Text("수행 블록 ${blocks.indexOf(block) + 1}") },
+            title = { Text(localized("수행 블록 ${blocks.indexOf(block) + 1}", "Block ${blocks.indexOf(block) + 1}")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${formatActivityTime(block.startMs)} – ${formatActivityTime(block.endMs)}")
-                    Text(block.speedKmh?.let { formatUs("목표 %.1f km/h", it) } ?: "목표 속도 없음")
-                    blockMean(block, points)?.let { Text(formatUs("측정 평균 %.1f km/h", it)) }
+                    Text(block.speedKmh?.let { formatUs(localized("목표 %.1f km/h", "Target %.1f km/h"), it) } ?: localized("목표 속도 없음", "No target speed"))
+                    blockMean(block, points)?.let { Text(formatUs(localized("측정 평균 %.1f km/h", "Mean speed %.1f km/h"), it)) }
                     Row(
                         Modifier.fillMaxWidth().toggleable(value = block.excluded, enabled = !training.busy && !saving, role = Role.Checkbox) { checked ->
                             saving = true
@@ -192,7 +195,7 @@ internal fun ActivityRecordDialog(vm: MainViewModel, session: SessionSummary, on
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failure: Exception) {
-                                    saveError = failure.message ?: "학습 제외 설정을 저장하지 못했습니다."
+                                    saveError = failure.message ?: localized("학습 제외 설정을 저장하지 못했습니다.", "Could not save training exclusions.")
                                 } finally {
                                     saving = false
                                 }
@@ -202,14 +205,14 @@ internal fun ActivityRecordDialog(vm: MainViewModel, session: SessionSummary, on
                     ) {
                         Checkbox(checked = block.excluded, onCheckedChange = null, enabled = !training.busy && !saving,
                             modifier = Modifier.padding(end = 8.dp))
-                        Text("학습용 데이터로 제외")
+                        Text(localized("학습용 데이터로 제외", "Exclude from training"))
                     }
-                    Text(if (training.busy) "학습 중에는 설정을 변경할 수 없습니다."
-                        else "제외 설정 변경 후 완전 재학습에 반영됩니다.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (training.busy) localized("학습 중에는 설정을 변경할 수 없습니다.", "Settings are locked during training.")
+                        else localized("제외 설정 변경 후 완전 재학습에 반영됩니다.", "Changes apply on full retraining."), style = MaterialTheme.typography.bodySmall)
                     saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
             },
-            confirmButton = { TextButton(enabled = !saving, onClick = { selectedStart = null; saveError = null }) { Text("닫기") } },
+            confirmButton = { TextButton(enabled = !saving, onClick = { selectedStart = null; saveError = null }) { Text(localized("닫기", "Close")) } },
         )
     }
 }
@@ -248,7 +251,7 @@ private fun ActivitySpeedGraph(
         Column(Modifier.weight(1f)) {
             Canvas(
                 Modifier.fillMaxWidth().height(185.dp)
-                    .semantics { contentDescription = "목표 블록과 측정 속도 그래프" }
+                    .semantics { contentDescription = localized("목표 블록과 측정 속도 그래프", "Target blocks and measured speed") }
                     .pointerInput(blocks, duration) {
                         detectTapGestures { tap ->
                             val time = tap.x / size.width * duration

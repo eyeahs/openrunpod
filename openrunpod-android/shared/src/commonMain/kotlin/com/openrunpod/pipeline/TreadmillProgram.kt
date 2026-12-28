@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.data.SessionSummary
 import com.openrunpod.data.TrainingFoot
 import com.openrunpod.ml.MAX_EXERCISE_SPEED_KMH
@@ -111,14 +113,16 @@ internal fun basicGradeAllowed(case: RawSpeedCase): Boolean = case.grade <= when
     else -> 4
 }
 
-internal enum class GradeCaptureRole(val key: String, val title: String) {
-    Walk("walk", "걷기 웜업"),
-    Comparison("comparison", "추가 경사 비교"),
-    AnchorFlat("anchor_flat", "0% 보정 기준"),
-    AnchorIncline("anchor_incline", "2% 보정 기준"),
-    EvalMid("eval_mid", "1% 독립 검증"),
-    EvalHigh("eval_high", "높은 경사 검증"),
-    EvalFlat("eval_flat", "0% 독립 검증");
+internal enum class GradeCaptureRole(val key: String, private val ko: String, private val en: String) {
+    Walk("walk", "걷기 웜업", "Walking warmup"),
+    Comparison("comparison", "추가 경사 비교", "Additional grade comparison"),
+    AnchorFlat("anchor_flat", "0% 보정 기준", "0% reference"),
+    AnchorIncline("anchor_incline", "2% 보정 기준", "2% reference"),
+    EvalMid("eval_mid", "1% 독립 검증", "1% validation"),
+    EvalHigh("eval_high", "높은 경사 검증", "High-grade validation"),
+    EvalFlat("eval_flat", "0% 독립 검증", "0% validation");
+
+    val title get() = localized(ko, en)
 
     val isEvaluation get() = this == EvalMid || this == EvalHigh || this == EvalFlat
 }

@@ -57,6 +57,7 @@ expect class MainViewModel {
     internal val cutoffStatus: StateFlow<String>
     internal val mlModelInfo: StateFlow<MlModelInfo?>
     internal val mlTrainingStatus: StateFlow<MlTrainingStatus>
+    internal suspend fun inspectMlTraining(): MlCoverage
     internal fun startMlTraining(mode: MlTrainingMode)
     internal fun cancelMlTraining()
     internal val programRunning: StateFlow<Boolean>

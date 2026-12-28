@@ -73,25 +73,25 @@ internal fun TrainingReplayDialog(vm: MainViewModel, session: SessionSummary, on
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (session.isMlTraining) "학습 기록 재생" else "활동 기록 재생", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onClose) { Text("닫기") }
+                    Text(if (session.isMlTraining) localized("학습 기록 재생", "Training replay") else localized("활동 기록 재생", "Activity replay"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = onClose) { Text(localized("닫기", "Close")) }
                 }
                 HorizontalDivider()
                 val loaded = result
                 when {
                     !session.isMlTraining && !session.hasRaw ->
-                        Text("이 활동에는 재생할 원시 IMU 기록이 없습니다.", Modifier.padding(top = 12.dp))
+                        Text(localized("이 활동에는 재생할 원시 IMU 기록이 없습니다.", "No raw IMU data to replay."), Modifier.padding(top = 12.dp))
                     loaded == null -> Row(
                         modifier = Modifier.padding(vertical = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CircularProgressIndicator(Modifier.size(24.dp))
-                        Text("원시 IMU 기록으로 속도를 계산하고 있습니다.")
+                        Text(localized("원시 IMU 기록으로 속도를 계산하고 있습니다.", "Calculating speed from raw IMU data."))
                     }
                     loaded.isFailure -> {
-                        Text(loaded.exceptionOrNull()?.localizedMessage ?: "기록을 재생하지 못했습니다.", Modifier.padding(top = 12.dp))
-                        TextButton(onClick = { attempt++ }) { Text("다시 시도") }
+                        Text(loaded.exceptionOrNull()?.localizedMessage ?: localized("기록을 재생하지 못했습니다.", "Could not replay record."), Modifier.padding(top = 12.dp))
+                        TextButton(onClick = { attempt++ }) { Text(localized("다시 시도", "Retry")) }
                     }
                     else -> TrainingReplayResults(loaded.getOrThrow(), session, onRecalculate = { attempt++ })
                 }
@@ -122,15 +122,15 @@ private fun TrainingReplayResults(replay: TrainingSpeedReplay, session: SessionS
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(session.name, style = MaterialTheme.typography.titleMedium)
-                session.trainingFoot?.let { Text("장착 발 ${it.label}", style = MaterialTheme.typography.bodySmall) }
-                Text("기록", style = MaterialTheme.typography.labelLarge)
+                Text(session.displayName(), style = MaterialTheme.typography.titleMedium)
+                session.trainingFoot?.let { Text(localized("장착 발 ${it.label}", "Pod foot ${it.label}"), style = MaterialTheme.typography.bodySmall) }
+                Text(localized("기록", "Recorded"), style = MaterialTheme.typography.labelLarge)
                 val target = replay.targets.lastOrNull { it.seconds <= position }?.speedKmh
                 Text(formatPredictionValues(target ?: replay.referenceKmh, replay.referenceGradePct, replay.cadenceRpm))
                 replay.treadmillIncline?.let {
                     Text(treadmillInclineDescription(it), style = MaterialTheme.typography.bodySmall)
                 }
-                Text("ML 모델 v$ML_MODEL_VERSION", style = MaterialTheme.typography.labelLarge)
+                Text(localized("ML 모델 v$ML_MODEL_VERSION", "ML model v$ML_MODEL_VERSION"), style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = position.toFloat(),
                     onValueChange = {
@@ -138,7 +138,7 @@ private fun TrainingReplayResults(replay: TrainingSpeedReplay, session: SessionS
                         position = it.toDouble().coerceAtMost(replay.durationSeconds)
                     },
                     valueRange = 0f..replay.durationSeconds.toFloat(),
-                    modifier = Modifier.semantics { contentDescription = "재생 위치" },
+                    modifier = Modifier.semantics { contentDescription = localized("재생 위치", "Playback position") },
                 )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = {
@@ -146,18 +146,18 @@ private fun TrainingReplayResults(replay: TrainingSpeedReplay, session: SessionS
                         playing = !playing
                     }) {
                         Text(when {
-                            playing -> "일시정지"
-                            position >= replay.durationSeconds -> "처음부터"
-                            else -> "재생"
+                            playing -> localized("일시정지", "Pause")
+                            position >= replay.durationSeconds -> localized("처음부터", "Restart")
+                            else -> localized("재생", "Play")
                         })
                     }
-                    Text(formatUs("  %.1f / %.1f초", position, replay.durationSeconds), Modifier.weight(1f))
+                    Text(formatUs(localized("  %.1f / %.1f초", "  %.1f / %.1f s"), position, replay.durationSeconds), Modifier.weight(1f))
                 }
                 Text(
-                    formatUs("속도 축 %.0f~%.0f km/h", speedRange.start, speedRange.endInclusive) +
+                    formatUs(localized("속도 축 %.0f~%.0f km/h", "Speed %.0f–%.0f km/h"), speedRange.start, speedRange.endInclusive) +
                         when {
-                            replay.targets.any { it.speedKmh != null } -> " · 점선은 블록 목표 속도"
-                            replay.referenceKmh != null -> " · 점선은 기준 속도"
+                            replay.targets.any { it.speedKmh != null } -> localized(" · 점선은 블록 목표 속도", " · Dashed line shows block target")
+                            replay.referenceKmh != null -> localized(" · 점선은 기준 속도", " · Dashed line shows reference speed")
                             else -> ""
                         },
                     style = MaterialTheme.typography.bodySmall,
@@ -181,7 +181,7 @@ private fun TrainingReplayResults(replay: TrainingSpeedReplay, session: SessionS
                 }
                 if (series.metrics != null && (series.unavailableReason == null || current?.metrics != null)) {
                     val values = formatPredictionValues(current?.speedKmh, current?.metrics?.gradePct, current?.metrics?.cadenceRpm)
-                    Text("현재 $values", style = MaterialTheme.typography.bodyMedium)
+                    Text(localized("현재 $values", "Current $values"), style = MaterialTheme.typography.bodyMedium)
                     current?.strideMotion?.let { Text(strideMotionDescription(it), style = MaterialTheme.typography.bodySmall) }
                 }
                 if (series.unavailableReason != null) {
@@ -191,38 +191,38 @@ private fun TrainingReplayResults(replay: TrainingSpeedReplay, session: SessionS
                     val error = series.meanAbsoluteErrorKmh
                     val mean = series.meanKmh
                     val summary = listOfNotNull(
-                        mean?.takeIf { series.metrics == null }?.let { formatUs("평균 %.2f km/h", it) },
-                        error?.let { formatUs("속도 평균 절대 오차 %.2f km/h", it) },
+                        mean?.takeIf { series.metrics == null }?.let { formatUs(localized("평균 %.2f km/h", "Mean %.2f km/h"), it) },
+                        error?.let { formatUs(localized("속도 평균 절대 오차 %.2f km/h", "Speed MAE %.2f km/h"), it) },
                     )
                     if (summary.isNotEmpty()) Text(summary.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
                 series.metrics?.let { metrics ->
-                    Text("평균 ${formatPredictionValues(series.meanKmh, metrics.gradePct, metrics.cadenceRpm)}", style = MaterialTheme.typography.bodySmall)
+                    Text(localized("평균 ${formatPredictionValues(series.meanKmh, metrics.gradePct, metrics.cadenceRpm)}", "Mean ${formatPredictionValues(series.meanKmh, metrics.gradePct, metrics.cadenceRpm)}"), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HorizontalDivider()
-                Text("ZUPT 러닝 다이내믹스", style = MaterialTheme.typography.titleSmall)
+                Text(localized("ZUPT 러닝 다이내믹스", "ZUPT running dynamics"), style = MaterialTheme.typography.titleSmall)
                 val dynamics = replay.dynamics
                 if (dynamics == null) {
-                    Text("이 기록에서 유효한 걸음이 검출되지 않았습니다.", style = MaterialTheme.typography.bodySmall)
+                    Text(localized("이 기록에서 유효한 걸음이 검출되지 않았습니다.", "No valid steps detected in this record."), style = MaterialTheme.typography.bodySmall)
                 } else {
                     val contact = dynamics.groundContactMs?.let { formatUs("%.0fms", it) } ?: "—"
-                    Text(formatUs("한 걸음 %.2f m · 한 발 주기 이동 거리 %.2f m", dynamics.stepLengthM, dynamics.strideLengthM))
-                    Text("추정 접지 시간 $contact", style = MaterialTheme.typography.bodySmall)
-                    Text(formatUs("발 수직 움직임 %.1fcm · 발 수직 비율 %.1f%%",
+                    Text(formatUs(localized("한 걸음 %.2f m · 한 발 주기 이동 거리 %.2f m", "Step %.2f m · Stride %.2f m"), dynamics.stepLengthM, dynamics.strideLengthM))
+                    Text(localized("추정 접지 시간 $contact", "Estimated ground contact $contact"), style = MaterialTheme.typography.bodySmall)
+                    Text(formatUs(localized("발 수직 움직임 %.1fcm · 발 수직 비율 %.1f%%", "Foot rise %.1f cm · Vertical ratio %.1f%%"),
                         dynamics.footVerticalM * 100.0, dynamics.footVerticalRatioPct))
                 }
             }
         }
-        item { TextButton(onClick = onRecalculate) { Text("다시 계산") } }
+        item { TextButton(onClick = onRecalculate) { Text(localized("다시 계산", "Recalculate")) } }
     }
 }
 
 private fun treadmillInclineDescription(incline: TreadmillIncline) =
-    formatUs("초기 경사각 %.2f° · 트레드밀 설정 경사 %.2f%%", incline.initialAngleDegrees, incline.settingPct)
+    formatUs(localized("초기 경사각 %.2f° · 트레드밀 설정 경사 %.2f%%", "Initial angle %.2f° · Grade setting %.2f%%"), incline.initialAngleDegrees, incline.settingPct)
 
 internal fun formatPredictionValues(speed: Double?, grade: Double?, cadence: Double?): String {
     val speedLabel = speed?.let(::speedAndPace) ?: "[—km/h,—/km]"
@@ -232,7 +232,7 @@ internal fun formatPredictionValues(speed: Double?, grade: Double?, cadence: Dou
 }
 
 internal fun strideMotionDescription(motion: StrideMotion): String = formatUs(
-    "한 발 주기 %.3f초 · 수평 %.2fm · 수직 %+.2fm",
+    localized("한 발 주기 %.3f초 · 수평 %.2fm · 수직 %+.2fm", "Stride %.3f s · Horizontal %.2f m · Vertical %+.2f m"),
     motion.periodSeconds, motion.horizontalMetres, motion.verticalMetres,
 )
 

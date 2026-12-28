@@ -1,5 +1,6 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.ui.localized
 import com.openrunpod.data.IntervalsCalendarEntry
 import com.openrunpod.data.IntervalsWorkoutStep
 import java.util.Locale
@@ -11,10 +12,10 @@ internal data class HeartRateSample(val timestampMillis: Long, val bpm: Int)
 internal const val HEART_RATE_GRAPH_WINDOW_MILLIS = 5 * 60 * 1000L
 
 internal fun formatDuration(seconds: Int): String {
-    if (seconds <= 0) return "0분"
+    if (seconds <= 0) return localized("0분", "0 min")
     val hours = seconds / 3600
     val minutes = (seconds % 3600) / 60
-    return if (hours > 0) "${hours}시간 ${minutes}분" else "${minutes}분"
+    return if (hours > 0) localized("${hours}시간 ${minutes}분", "${hours} h ${minutes} min") else localized("${minutes}분", "${minutes} min")
 }
 
 internal fun formatClock(seconds: Int): String {
@@ -45,7 +46,7 @@ internal fun RoutineBlock.runningRepeatProgressText(): String? {
     val iteration = repeatIteration ?: return null
     val count = repeatCount ?: return null
     if (count <= 1 || iteration !in 1..count) return null
-    return "반복 $iteration / $count"
+    return localized("반복 $iteration / $count", "Repeat $iteration / $count")
 }
 
 /** Adapts the calendar's actual step lengths to the IntervalsGym graph and block renderer. */

@@ -1,5 +1,6 @@
 package com.openrunpod.intervals.overlay
 
+import com.openrunpod.ui.localized
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -34,7 +35,7 @@ internal class RunningWorkoutOverlay(
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(AppColorPalette.BACKGROUND.toInt())
         background = roundedBackground(AppColorPalette.HIGHLIGHT, 24f)
-        minHeight = 0
+        minHeight = 58
         minWidth = 0
         setPadding(14, 0, 14, 0)
         setOnClickListener { onAction() }
@@ -49,10 +50,10 @@ internal class RunningWorkoutOverlay(
         addView(timeView, textParams())
         addView(targetView, textParams())
         addView(Space(context), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(actionButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 58).apply { topMargin = 28 })
+        addView(actionButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 8 })
     }
     private val params = WindowManager.LayoutParams(
-        360, 348,
+        360, WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         PixelFormat.TRANSLUCENT,
@@ -60,7 +61,7 @@ internal class RunningWorkoutOverlay(
         gravity = Gravity.TOP or Gravity.START
         x = 24
         y = 180
-        title = "Running workout"
+        title = localized("러닝 운동", "Running workout")
     }
     private var attached = false
     private var urgent = false
@@ -88,7 +89,7 @@ internal class RunningWorkoutOverlay(
         if (current == content) return
         content = current
         titleView.visibility = if (current.lastBlock) View.VISIBLE else View.GONE
-        titleView.text = "완료"
+        titleView.text = localized("완료", "Done")
         timeView.visibility = if (current.timeText.isBlank()) View.GONE else View.VISIBLE
         timeView.text = current.timeText
         targetView.visibility = if (current.details.isBlank()) View.GONE else View.VISIBLE

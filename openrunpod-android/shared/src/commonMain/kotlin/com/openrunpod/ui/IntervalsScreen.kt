@@ -1,5 +1,6 @@
 package com.openrunpod.ui
 
+import com.openrunpod.intervals.workoutDisplayName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,15 +52,15 @@ internal fun IntervalsScreen(
         showConnection -> {
             ScreenBackHandler(onCloseConnection)
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onCloseConnection) { Text("기록으로 돌아가기") }
+                TextButton(onClick = onCloseConnection) { Text(localized("기록으로 돌아가기", "Back to records")) }
                 IntervalsConnectionSection(vm, busy = run.busy)
             }
         }
         progress != null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(progress.workout.name, style = MaterialTheme.typography.titleLarge)
+            Text(workoutDisplayName(progress.workout.name), style = MaterialTheme.typography.titleLarge)
             Button(onClick = {
                 if (progress.workout.sport == STAIR_STEPPER) onOpenStairs() else launchWorkout(progress.runId)
-            }) { Text("운동 화면 열기") }
+            }) { Text(localized("운동 화면 열기", "Open workout")) }
         }
         result != null -> IntervalsResultScreen(
             result,
@@ -95,10 +96,10 @@ internal fun IntervalsScreen(
 private fun IntervalsHeader(vm: MainViewModel, run: IntervalsRunState, onOpenStairs: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         IntervalsConnectionSection(vm, busy = run.busy, needsCalendar = true)
-        OutlinedButton(onClick = onOpenStairs) { Text("계단 활동") }
+        OutlinedButton(onClick = onOpenStairs) { Text(localized("계단 활동", "Stair activity")) }
         if (run.message != null || run.busy) {
-            Text(run.message ?: "처리 중…", style = MaterialTheme.typography.bodyMedium)
-            if (run.retrySave) TextButton(onClick = vm::retryIntervalsSave) { Text("저장 다시 시도") }
+            Text(run.message ?: localized("처리 중…", "Processing…"), style = MaterialTheme.typography.bodyMedium)
+            if (run.retrySave) TextButton(onClick = vm::retryIntervalsSave) { Text(localized("저장 다시 시도", "Retry save")) }
         }
     }
 }
@@ -117,19 +118,19 @@ private fun IntervalsResultScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            TextButton(onClick = onBack) { Text("주간 운동") }
-            Text(result.name, style = MaterialTheme.typography.headlineSmall)
+            TextButton(onClick = onBack) { Text(localized("주간 운동", "Weekly workouts")) }
+            Text(workoutDisplayName(result.name), style = MaterialTheme.typography.headlineSmall)
             Text("${clockText(result.elapsedMs)} · ${distanceText(result.distanceM)}")
         }
         if (!result.uploaded) {
             item {
-                OutlinedButton(onClick = onUpload, enabled = !busy && result.canUpload) { Text("Intervals.icu에 업로드") }
-                if (!result.canUpload) Text("운동을 시작한 계정으로 연결하세요.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onUpload, enabled = !busy && result.canUpload) { Text(localized("Intervals.icu에 업로드", "Upload to Intervals.icu")) }
+                if (!result.canUpload) Text(localized("운동을 시작한 계정으로 연결하세요.", "Connect with the account used to start this workout."), style = MaterialTheme.typography.bodySmall)
             }
         }
         items(result.laps.size) { index ->
             val lap = result.laps[index]
-            Text("${index + 1}. ${lap.title}", style = MaterialTheme.typography.titleMedium)
+            Text("${index + 1}. ${workoutDisplayName(lap.title)}", style = MaterialTheme.typography.titleMedium)
             Text("${clockText(lap.elapsedMs)} · ${distanceText(lap.distanceM)}")
             Text(sensorMetrics(lap.averageSpeedMps, lap.averageGradePct, lap.averageCadenceRpm))
             HorizontalDivider(Modifier.padding(top = 8.dp))
@@ -146,9 +147,9 @@ private fun IntervalsPlanScreen(
 ) {
     ScreenBackHandler(onBack)
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        TextButton(onClick = onBack) { Text("주간 운동") }
+        TextButton(onClick = onBack) { Text(localized("주간 운동", "Weekly workouts")) }
         Text(plan.name, style = MaterialTheme.typography.headlineSmall)
-        Text("${plan.date} · ${plan.steps.size}개 구간", style = MaterialTheme.typography.bodyMedium)
+        Text(localized("${plan.date} · ${plan.steps.size}개 구간", "${plan.date} · Steps ${plan.steps.size}"), style = MaterialTheme.typography.bodyMedium)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { IntervalsWorkoutPreviewGraph(plan) }
             if (plan.description.isNotBlank()) {
@@ -160,7 +161,7 @@ private fun IntervalsPlanScreen(
             }
         }
         Button(onClick = onStart, enabled = canStart, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            Text("운동 시작")
+            Text(localized("운동 시작", "Start workout"))
         }
     }
 }
@@ -171,7 +172,7 @@ private fun StepRow(index: Int, step: IntervalsWorkoutStep) {
         Text("${index + 1}. ${step.title}", style = MaterialTheme.typography.titleMedium)
         Text(
             listOfNotNull(
-                step.distanceM?.let(::distanceText) ?: step.durationMs?.let(::clockText) ?: "수동 전환",
+                step.distanceM?.let(::distanceText) ?: step.durationMs?.let(::clockText) ?: localized("수동 전환", "Manual advance"),
                 step.cue.ifBlank { null }, step.target.ifBlank { null },
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,

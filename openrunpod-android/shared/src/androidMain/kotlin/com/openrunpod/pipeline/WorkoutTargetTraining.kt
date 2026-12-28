@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.data.isStairActivity
 import com.openrunpod.data.OUTDOOR_TRAINING_SOURCE
 import com.openrunpod.data.SessionReplay
@@ -31,9 +33,9 @@ internal class WorkoutTargetTraining(
     }
 
     suspend fun useWorkoutTargets(id: String, grade: Double?, angle: Double?): Int {
-        val dir = directories().firstOrNull { it.name == id } ?: error("워크아웃 기록을 찾을 수 없습니다.")
+        val dir = directories().firstOrNull { it.name == id } ?: error(localized("워크아웃 기록을 찾을 수 없습니다.", "Workout recording not found."))
         store.checkWorkoutTrainingAvailable(dir)
-        require(File(dir, WORKOUT_TARGETS).isFile) { "저장된 블록 속도가 없습니다." }
+        require(File(dir, WORKOUT_TARGETS).isFile) { localized("저장된 블록 속도가 없습니다.", "No saved block speeds.") }
         val existing = workoutArchives()[id].orEmpty()
         val archived = existing.ifEmpty { WorkoutTrainingImport(store).extract(dir, grade, angle) }
         try {
@@ -95,7 +97,7 @@ internal class WorkoutTargetTraining(
 
     private suspend fun examples(dir: File, speed: (Double, Double) -> Double?): List<RawSpeedExample> {
         val context = currentCoroutineContext()
-        val duration = duration(dir) ?: error("기록을 종료한 뒤 학습에 사용하세요.")
+        val duration = duration(dir) ?: error(localized("기록을 종료한 뒤 학습에 사용하세요.", "Finish recording before using this workout for training."))
         val window = RawSpeedWindow()
         val axes = DoubleArray(6)
         val examples = mutableListOf<RawSpeedExample>()
@@ -139,7 +141,7 @@ internal class WorkoutTargetTraining(
                     previousEnd = end
                 }
             }
-            require(raw.readLine() == null) { "IMU 샘플과 시간 정보가 일치하지 않습니다." }
+            require(raw.readLine() == null) { localized("IMU 샘플과 시간 정보가 일치하지 않습니다.", "IMU samples and timestamps do not match.") }
         }
         return examples
     }

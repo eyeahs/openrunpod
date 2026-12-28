@@ -92,7 +92,7 @@ class IntervalsPresentationTest {
         val run = IntervalsRun("run", "athlete", plan, 0, 0, warmingUp = true)
         run.advance(5_000, RunReading())
         val warmup = runningOverlayContent(run.progress(), null)
-        assertEquals("Warmup skip", warmup.action)
+        assertEquals("웜업 건너뛰기", warmup.action)
         assertEquals("00:05", warmup.timeText)
         run.beginBlocks(5_000, 5_000, RunReading())
         val running = runningOverlayContent(run.progress(), plan.workoutGraphBlocks().single())

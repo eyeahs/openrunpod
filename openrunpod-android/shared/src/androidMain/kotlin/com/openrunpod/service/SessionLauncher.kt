@@ -1,6 +1,6 @@
 package com.openrunpod.service
 
-/** 화면에서 요청하는 포그라운드 작업. Android 서비스 실행은 앱 조립 지점에서 연결한다. */
+/** Foreground work requested by the UI. The app wires these requests to Android services. */
 sealed interface SessionCommand {
     data object Connect : SessionCommand
 

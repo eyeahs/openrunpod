@@ -16,17 +16,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 펌웨어와 앱이 같은 패킷 형식을 쓰는지 확인.
- * xiao/test/golden_packet.txt는 펌웨어 코드(packetizer.h)가 만든 패킷이고, 펌웨어 쪽 테스트(host_test.cpp)가
- * 같은 파일로 검증한다. 여기서는 앱의 파서가 그 패킷에서 같은 값을 읽어내는지 본다.
- * 아래 기대값은 host_test.cpp의 testGoldenPacket과 같아야 한다.
+ * Verify that the firmware and app share the packet format.
+ * The firmware packetizer.h generates xiao/test/golden_packet.txt and host_test.cpp checks it.
+ * Verify that the app parser extracts the same values from that packet.
+ * Keep these expectations in sync with testGoldenPacket in host_test.cpp.
  */
 class ProtocolGoldenTest {
     private val golden = File("../../xiao/test/golden_packet.txt")
 
     @Test
     fun appParsesFirmwarePacket() {
-        assertTrue("펌웨어 골든 파일이 없음: ${golden.absolutePath}", golden.exists())
+        assertTrue("Missing firmware golden file: ${golden.absolutePath}", golden.exists())
         val hex = golden.readText().trim()
         val bytes = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
         assertEquals(PodProtocol.HEADER_LEN + 2 * PodProtocol.SAMPLE_LEN, bytes.size)
@@ -48,9 +48,9 @@ class ProtocolGoldenTest {
 
     @Test
     fun uuidsMatchFirmware() {
-        // protocol.h의 ORP_SERVICE_UUID_STR / ORP_STREAM_UUID_STR
+        // ORP_SERVICE_UUID_STR and ORP_STREAM_UUID_STR from protocol.h
         val header = File("../../xiao/openrunpod/protocol.h")
-        assertTrue("protocol.h가 없음: ${header.absolutePath}", header.exists())
+        assertTrue("Missing protocol.h: ${header.absolutePath}", header.exists())
         val text = header.readText()
 
         fun define(name: String) = Regex("#define $name\\s+\"([0-9a-fA-F-]+)\"").find(text)!!.groupValues[1].lowercase()
@@ -59,7 +59,7 @@ class ProtocolGoldenTest {
         assertEquals(PodProtocol.CALIBRATION_UUID.toString(), define("ORP_CALIBRATION_UUID_STR"))
         assertEquals(PodProtocol.STORED_ACCEL_OFFSET_UUID.toString(), define("ORP_STORED_ACCEL_OFFSET_UUID_STR"))
 
-        // 샘플 수·헤더 크기
+        // Sample count and header size
         fun const(name: String) = Regex("$name = (\\d+);").find(text)!!.groupValues[1].toInt()
         assertEquals(PodProtocol.VERSION, const("PROTOCOL_VERSION"))
         assertEquals(PodProtocol.HEADER_LEN, const("HEADER_LEN"))

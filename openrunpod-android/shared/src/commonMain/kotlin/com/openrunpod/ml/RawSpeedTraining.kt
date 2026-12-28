@@ -1,5 +1,7 @@
 package com.openrunpod.ml
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.platform.plainDecimal
 import com.openrunpod.protocol.PodProtocol
 import kotlin.math.abs
@@ -28,12 +30,18 @@ internal data class RawSpeedCase(val grade: Double, val speed: Double) {
     }
 }
 
-internal enum class SpeedInput(val title: String, val detail: String) {
-    RAW("원시값", "가속도·자이로 원시값"),
-    PARTIAL("부분 보정", "자이로 영점"),
-    FULL("전체 보정", "가속도계 6면 + 자이로 영점·회전 보정"),
-    HISTORY("원시·보정 시계열", "최근 1초의 원시·보정 신호와 그 직전 0.5초의 보정 신호"),
+internal enum class SpeedInput(
+    private val ko: String, private val en: String,
+    private val detailKo: String, private val detailEn: String,
+) {
+    RAW("원시값", "Raw", "가속도·자이로 원시값", "Raw accelerometer and gyro readings"),
+    PARTIAL("부분 보정", "Partial", "자이로 영점", "Gyro zero offset"),
+    FULL("전체 보정", "Full", "가속도계 6면 + 자이로 영점·회전 보정", "Six-position accelerometer and gyro offset and rotation calibration"),
+    HISTORY("원시·보정 시계열", "Raw and corrected history", "최근 1초의 원시·보정 신호와 그 직전 0.5초의 보정 신호", "One second of raw and corrected readings plus the previous 0.5 s of corrected data"),
     ;
+
+    val title get() = localized(ko, en)
+    val detail get() = localized(detailKo, detailEn)
 
     val needsFullCalibration get() = this == FULL || this == HISTORY
 }
@@ -66,7 +74,7 @@ private const val GYRO_AXES = 3
 
 internal data class RawSpeedExample(val features: DoubleArray, val speedMps: Double)
 
-/** 25ms 축별 평균의 통계. 각속도와 가속도의 6축 파형을 적분 없이 사용한다. */
+/** Statistics of 25 ms means per axis. Use all six gyro and acceleration signals directly. */
 internal class RawSpeedWindow(
     private val seconds: Double = RAW_WINDOW_SECONDS.toDouble(),
     includeMotionFeatures: Boolean = false,
@@ -178,7 +186,7 @@ internal class RawSpeedWindow(
     }
 }
 
-/** 동일한 2초 특징 창을 0.5초 간격으로 시작해 실시간 예측에 사용한다. */
+/** Start a two-second feature window every 0.5 seconds for live predictions. */
 internal class LiveRawSpeedWindows(includeMotionFeatures: Boolean = false) {
     private val windows = List(RAW_WINDOW_SECONDS * 2) { RawSpeedWindow(includeMotionFeatures = includeMotionFeatures) }
     private var elapsed = 0.0
@@ -199,7 +207,7 @@ internal class LiveRawSpeedWindows(includeMotionFeatures: Boolean = false) {
     }
 }
 
-/** 최근 1초 원시·보정 특징과 바로 앞 0.5초의 보정 특징을 시간 구간별로 보존한다. */
+/** Keep time bins of raw and corrected features for the last second and corrected features for the preceding 0.5 s. */
 internal class HistorySpeedWindows(private val updateSeconds: Double) {
     private class Window {
         private val earlier = RawSpeedWindow(HISTORY_EARLIER_SECONDS)

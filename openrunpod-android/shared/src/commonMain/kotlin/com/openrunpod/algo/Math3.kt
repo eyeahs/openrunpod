@@ -29,7 +29,7 @@ data class Vec3(
     }
 }
 
-/** 단위 쿼터니언 (w, x, y, z). body → nav 회전 */
+/** Unit quaternion (w, x, y, z) rotating from body to navigation coordinates */
 data class Quat(
     val w: Double,
     val x: Double,
@@ -58,7 +58,7 @@ data class Quat(
 
     fun conjugate() = Quat(w, -x, -y, -z)
 
-    /** body 각속도 ω(rad/s)로 dt만큼 적분: q ← q ⊗ exp(ω dt / 2) */
+    /** Integrate body angular velocity ω (rad/s) over dt: q ← q ⊗ exp(ω dt / 2) */
     fun integrate(
         omega: Vec3,
         dt: Double,
@@ -73,7 +73,7 @@ data class Quat(
     companion object {
         val IDENTITY = Quat(1.0, 0.0, 0.0, 0.0)
 
-        /** 단위벡터 from을 to로 보내는 최소 회전 */
+        /** Shortest rotation from unit vector from to unit vector to */
         fun fromTo(
             from: Vec3,
             to: Vec3,

@@ -1,5 +1,7 @@
 package com.openrunpod.service
 
+import com.openrunpod.ui.localized
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -30,7 +32,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** 포드 연결과 실시간 처리를 화면 수명과 분리해 유지한다. 시작은 보이는 화면에서만 요청한다. */
+/** Keep the pod connection and live processing independent of screen lifetime. Start from a visible screen. */
 class PodSessionService : Service() {
     private val graph get() = (application as OpenRunPodApp).graph
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -38,12 +40,12 @@ class PodSessionService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var latestStartId = 0
 
-    // 운동 시간은 정해져 있지 않다. 서비스 종료 시 해제하고 프로세스 종료 시에는 OS가 회수한다.
+    // Workout duration is open-ended. Release on service shutdown. The OS handles process death.
     @SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "포드 연결 및 기록", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, localized("포드 연결 및 기록", "Pod connection and recording"), NotificationManager.IMPORTANCE_LOW),
         )
         try {
             ServiceCompat.startForeground(
@@ -52,8 +54,8 @@ class PodSessionService : Service() {
                 notification(
                     SessionNotificationContent(
                         "OpenRunPod",
-                        "포드 작업 준비 중…",
-                        "포드 작업 준비 중…",
+                        localized("포드 작업 준비 중…", "Preparing the pod…"),
+                        localized("포드 작업 준비 중…", "Preparing the pod…"),
                     ),
                 ),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
@@ -63,7 +65,7 @@ class PodSessionService : Service() {
             stopSelf()
             return
         }
-        // 화면이 꺼져도 IMU 패킷 처리를 계속 실행한다.
+        // Keep processing IMU packets while the screen is off.
         wakeLock =
             getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenRunPod:session")
@@ -83,7 +85,7 @@ class PodSessionService : Service() {
                     CONNECT_USB -> Unit // The USB client starts after permission is granted.
 
                 }
-                // 시작 명령이 끝난 뒤 관찰해, 초기 Idle을 작업 종료로 잘못 판단하지 않는다.
+                // Subscribe after the start command completes so the initial Idle state cannot end the session.
                 monitor(startId)
             }
         }
@@ -104,12 +106,12 @@ class PodSessionService : Service() {
                     }
                 }.distinctUntilChanged().conflate().collect { content ->
                     if (content == null) {
-                        // 새 시작 요청이 도착했다면 이전 요청의 종료 판단을 적용하지 않는다.
+                        // Discard an earlier stop decision if a newer start request arrived.
                         if (startId == latestStartId) stopSelfResult(startId)
                     } else {
                         getSystemService(NotificationManager::class.java)
                             .notify(NOTIFICATION_ID, notification(content))
-                        // 고속 IMU 스트림이 시스템 알림을 과도하게 갱신하지 않도록 최신 값만 초당 한 번 표시한다.
+                        // Publish the latest values once per second to limit notification updates at high IMU rates.
                         delay(1_000)
                     }
                 }
@@ -123,7 +125,7 @@ class PodSessionService : Service() {
     ): Int {
         latestStartId = startId
         commands.trySend(Triple(startId, intent?.action, intent?.getStringExtra(HEART_RATE_ADDRESS)))
-        // 프로세스가 강제 종료되면 메모리의 세션을 복원할 수 없으므로 새 기록을 자동 시작하지 않는다.
+        // The session lives in memory. After process death, wait for the user to start a new recording.
         return START_NOT_STICKY
     }
 

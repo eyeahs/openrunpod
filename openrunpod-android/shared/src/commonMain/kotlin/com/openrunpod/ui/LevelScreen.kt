@@ -99,44 +99,44 @@ internal fun LevelScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("수평계", style = MaterialTheme.typography.titleLarge)
+                    Text(localized("수평계", "Level"), style = MaterialTheme.typography.titleLarge)
                     TipPopup(
-                        title = "수평계 사용법",
-                        text = "휴대폰을 눕히면 가로·세로 두 축, 옆면으로 세우면 한 축을 표시합니다. " +
-                            "경사율 = tan(각도) × 100. 양수는 화면의 오른쪽 또는 위쪽이 높다는 뜻이며, " +
-                            "중앙 표시 범위는 ±10°입니다.",
+                        title = localized("수평계 사용법", "Using the level"),
+                        text = localized("휴대폰을 눕히면 가로·세로 두 축, 옆면으로 세우면 한 축을 표시합니다. ", "Lay the phone flat for two axes or stand it on its edge for one. ") +
+                            localized("경사율 = tan(각도) × 100. 양수는 화면의 오른쪽 또는 위쪽이 높다는 뜻이며, ", "Grade = tan(angle) × 100. Positive means the right or top of the screen is higher. ") +
+                            localized("중앙 표시 범위는 ±10°입니다.", "The center covers ±10°."),
                     )
                 }
                 if (current == null) {
                     LevelBubble(null, null)
                     Text(
-                        if (available) "센서 측정 대기 중 · 휴대폰을 가만히 놓아 주세요."
-                        else "이 단말에서는 수평계 센서를 사용할 수 없습니다.",
+                        if (available) localized("센서 측정 대기 중 · 휴대폰을 가만히 놓아 주세요.", "Waiting for readings · Keep the phone still.")
+                        else localized("이 단말에서는 수평계 센서를 사용할 수 없습니다.", "This device has no level sensor."),
                     )
                 } else {
-                    Text(if (current.flat) "바닥 · 가로 / 세로" else "옆면 · 수평", style = MaterialTheme.typography.labelLarge)
+                    Text(if (current.flat) localized("바닥 · 가로 / 세로", "Flat · X / Y") else localized("옆면 · 수평", "Edge · Level"), style = MaterialTheme.typography.labelLarge)
                     val (x, y) = current.screen(rotation)
                     val edge = current.edgeAngle(rotation)
                     LevelBubble(if (current.flat) x else edge, if (current.flat) y else null)
                     if (current.flat) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            LevelValue("가로", x, Modifier.weight(1f))
-                            LevelValue("세로", y, Modifier.weight(1f))
+                            LevelValue(localized("가로", "X axis"), x, Modifier.weight(1f))
+                            LevelValue(localized("세로", "Y axis"), y, Modifier.weight(1f))
                         }
                     } else {
-                        LevelValue("수평", edge)
+                        LevelValue(localized("수평", "Level"), edge)
                     }
                     Text(
-                        if (calibrated != null) "현재 면의 영점 보정 적용 중" else "현재 면 · 보정 전",
+                        if (calibrated != null) localized("현재 면의 영점 보정 적용 중", "Zero offset applied") else localized("현재 면 · 보정 전", "Uncalibrated"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("수평계 보정", style = MaterialTheme.typography.titleMedium)
+            Text(localized("수평계 보정", "Calibrate level"), style = MaterialTheme.typography.titleMedium)
             Text(
-                "수평인 기준면에 휴대폰을 놓고 1초 이상 가만히 둔 뒤 보정하면 현재 자세를 0°로 저장합니다. 각 면은 별도로 보정할 수 있습니다.",
+                localized("수평인 기준면에 휴대폰을 놓고 1초 이상 가만히 둔 뒤 보정하면 현재 자세를 0°로 저장합니다. 각 면은 별도로 보정할 수 있습니다.", "Place the phone on a level surface. Hold still for at least a second, then calibrate to save this position as 0°. Calibrate each face separately."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -155,15 +155,15 @@ internal fun LevelScreen() {
                     if (face != null && zero != null) {
                         levelSettings.save(face, zero)
                         zeros = zeros + (face to zero)
-                        notice = if (reading?.flat == true) "현재 바닥 자세의 두 축을 보정했습니다." else "현재 옆면의 한 축만 보정했습니다."
+                        notice = if (reading?.flat == true) localized("현재 바닥 자세의 두 축을 보정했습니다.", "Both axes calibrated.") else localized("현재 옆면의 한 축만 보정했습니다.", "Edge axis calibrated.")
                     }
                 },
             ) {
                 Text(
                     when (raw?.flat) {
-                        true -> "두 축 보정"
-                        false -> "한 축 보정"
-                        null -> "영점 보정"
+                        true -> localized("두 축 보정", "Calibrate both axes")
+                        false -> localized("한 축 보정", "Calibrate one axis")
+                        null -> localized("영점 보정", "Set zero")
                     },
                 )
             }
@@ -174,17 +174,17 @@ internal fun LevelScreen() {
                     reading?.face?.let { face ->
                         levelSettings.clear(face)
                         zeros = zeros - face
-                        notice = "현재 면의 보정을 초기화했습니다."
+                        notice = localized("현재 면의 보정을 초기화했습니다.", "Calibration reset for this face.")
                     }
                 },
-            ) { Text("이 면 초기화") }
+            ) { Text(localized("이 면 초기화", "Reset this face")) }
             TipPopup(
-                title = "영점 보정",
-                text = "평평한 기준면에 놓고 1초 이상 가만히 둔 뒤 보정하세요. 현재 자세를 0°로 저장합니다. " +
-                    "각 면의 보정값은 별도로 저장되며 앱을 다시 열어도 유지됩니다. 옆면 보정은 그 면의 한 축에만 적용됩니다.",
+                title = localized("영점 보정", "Set zero"),
+                text = localized("평평한 기준면에 놓고 1초 이상 가만히 둔 뒤 보정하세요. 현재 자세를 0°로 저장합니다. ", "Keep the phone still on a level surface for at least a second, then calibrate to save this position as 0°. ") +
+                    localized("각 면의 보정값은 별도로 저장되며 앱을 다시 열어도 유지됩니다. 옆면 보정은 그 면의 한 축에만 적용됩니다.", "Each face retains its own calibration after restarting the app. Edge calibration applies to one axis only."),
             )
         }
-        if (raw != null && candidate == null) Text("보정하려면 움직이지 않고 잠시 기다려 주세요.", style = MaterialTheme.typography.bodySmall)
+        if (raw != null && candidate == null) Text(localized("보정하려면 움직이지 않고 잠시 기다려 주세요.", "Hold still to calibrate."), style = MaterialTheme.typography.bodySmall)
         notice?.let { Text(it) }
     }
 }
@@ -209,9 +209,9 @@ private fun LevelBubble(x: Double?, y: Double?) {
     Canvas(
         Modifier.fillMaxWidth().height(if (radial) 200.dp else 96.dp)
             .semantics { contentDescription = when {
-                x == null -> "수평계 측정값 없음"
-                level -> "수평 상태"
-                else -> "기울어진 상태"
+                x == null -> localized("수평계 측정값 없음", "No level reading")
+                level -> localized("수평 상태", "Level")
+                else -> localized("기울어진 상태", "Tilted")
             } },
     ) {
         val radius = 18.dp.toPx()

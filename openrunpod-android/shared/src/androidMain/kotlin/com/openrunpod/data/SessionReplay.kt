@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.algo.GyroCalibration
 import com.openrunpod.algo.AccelCalibration
 import com.openrunpod.algo.OdrEstimator
@@ -13,7 +15,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
-/** labels.txt 한 줄: 시각, 적용 시점 샘플 인덱스, 실측 속도, 표시 속도, 실제 경사, 표시 경사, 안정화 ms */
+/** Each labels.txt row stores time, effective sample index, measured and displayed speeds, actual and displayed grades, and settling time in ms. */
 class LabelEvent(
     val index: Long,
     val labelKmh: Double?,
@@ -23,9 +25,9 @@ class LabelEvent(
 )
 
 /**
- * labels.txt 내용.
- * voids: 라벨을 무효로 하는 샘플 구간. 보정 프로그램에서 단계를 다시 할 때, 버린 시도의 걸음이
- * 라벨이 붙은 채 남지 않도록 기록한다 (줄 형식: 시각,void,시작 인덱스,끝 인덱스).
+ * Contents of labels.txt.
+ * Voids invalidate labels on discarded attempts when a calibration stage is repeated.
+ * Each row contains time, void, start index and end index.
  */
 class Labels(
     val events: List<LabelEvent>,
@@ -79,17 +81,17 @@ object LabelLog {
                 c.getOrNull(6)?.toLongOrNull(), c.getOrNull(5)?.toDoubleOrNull(),
             )
         }
-        // 파일 순서가 곧 시간 순서. (기기가 재부팅해 인덱스가 0부터 다시 시작한 세션은 재처리에서 라벨이 어긋날 수 있음)
+        // Read in file order. A reboot that resets indices mid-session can misalign replayed labels.
         return Labels(events, voids)
     }
 }
 
 /**
- * 저장된 raw.csv를 지금의 알고리즘으로 다시 처리해 strides.csv를 새로 만든다.
- * 알고리즘(적분, 정지 검출, 가속도계 보정)을 고친 뒤 예전 기록에 그대로 적용하려는 용도.
- * 실시간과 달리 세션 전체의 sync로 ODR을 먼저 확정하므로 앞부분 걸음도 정확한 ODR로 계산된다.
+ * Rebuild strides.csv from raw.csv with the current algorithm.
+ * Replay old sessions after changes to integration, stationary detection or accelerometer calibration.
+ * Estimate ODR from all sync points first so even the earliest strides use the full-session estimate.
  *
- * Android 의존성이 없어서 PC에서 JVM 테스트로도 돌릴 수 있다.
+ * Runs in JVM tests on a desktop without Android dependencies.
  */
 object SessionReplay {
     class Result(
@@ -105,15 +107,15 @@ object SessionReplay {
         writeCsv: Boolean = true,
     ): Result {
         val raw = File(dir, "raw.csv")
-        require(raw.exists()) { "raw.csv 없음: ${dir.name}" }
+        require(raw.exists()) { localized("raw.csv 없음: ${dir.name}", "Missing raw.csv in ${dir.name}") }
 
-        // 1) ODR: 세션 전체 sync로 확정. 펌웨어 FIFO 오버런 위치도 같이 모음
+        // 1. Fit ODR over the entire session and collect firmware FIFO overrun positions.
         val overrunAt = ArrayList<Long>()
         val odr = estimateOdr(dir) { overrunAt += it }
         val dt = odr.dt
         val labels = LabelLog.read(dir)
 
-        // 2) raw → 걸음
+        // 2. Convert raw samples to strides.
         val conv = ImuConverter(accelCal, readMetaGyroCal(dir))
         val est = StrideEstimator()
         val rows = ArrayList<Triple<Stride, Double?, Double?>>()
@@ -136,7 +138,7 @@ object SessionReplay {
             }
         }
 
-        // 3) 기록 (처음 재처리할 때 실시간 결과를 strides_live.csv로 보존)
+        // 3. Save results. Preserve the original live output as strides_live.csv on the first replay.
         if (writeCsv) {
             val out = File(dir, "strides.csv")
             val live = File(dir, "strides_live.csv")
@@ -164,7 +166,7 @@ object SessionReplay {
         }
     }
 
-    /** 걸음이 확정된 시점에 유효한 라벨 (안정화 시간 안이면 없음) */
+    /** Label in effect when the stride was confirmed, or none during settling. */
     private fun labelFor(
         labels: Labels,
         endIndex: Long,
@@ -190,7 +192,7 @@ object SessionReplay {
             ?.substringAfter('=')
 
     internal fun estimateOdr(dir: File, onOverrun: (Long) -> Unit = {}): OdrEstimator {
-        require(meta(dir, "unsupported_odr_hz") == null) { "800Hz대 IMU 기록만 지원합니다." }
+        require(meta(dir, "unsupported_odr_hz") == null) { localized("800Hz대 IMU 기록만 지원합니다.", "Use IMU recordings at 750–920 Hz.") }
         val recordedHz = readMetaOdr(dir)
         val odr = OdrEstimator(recordedHz ?: PodProtocol.NOMINAL_ODR_HZ)
         File(dir, "sync.csv").takeIf { it.exists() }?.useLines { lines ->
@@ -201,7 +203,7 @@ object SessionReplay {
                 val flags = c[1].toIntOrNull() ?: 0
                 val idx = c[2].toLongOrNull() ?: return@forEach
                 val t = c[3].toLongOrNull() ?: return@forEach
-                if (lastIdx >= 0 && idx + 1000 < lastIdx) odr.reset() // 기기 재부팅
+                if (lastIdx >= 0 && idx + 1000 < lastIdx) odr.reset() // Device reboot
                 lastIdx = idx
                 odr.add(idx, t)
                 if (flags and PodProtocol.FLAG_FIFO_OVERRUN != 0) onOverrun(idx)
@@ -209,14 +211,15 @@ object SessionReplay {
         }
         val observed = odr.measuredHz ?: recordedHz
         require(observed != null && PodProtocol.supportsSourceOdr(observed)) {
-            "800Hz대 IMU 기록만 지원합니다. (${observed ?: "ODR 정보 없음"} Hz)"
+            localized("800Hz대 IMU 기록만 지원합니다. (${observed ?: "ODR 정보 없음"} Hz)",
+                "Only 750–920 Hz recordings are supported. (${observed ?: "unknown ODR"} Hz)")
         }
         return odr
     }
 
     private fun readMetaOdr(dir: File): Double? = meta(dir, "odr_hz_at_start")?.toDoubleOrNull()
 
-    /** 기록 당시의 가속도계 보정 (meta.txt). 없거나 "none"이면 null */
+    /** Accelerometer calibration recorded in meta.txt. Return null if missing or set to "none". */
     fun readMetaAccelCal(dir: File): AccelCalibration? = meta(dir, "accel_cal")?.let(::parseAccelCal)
 
     fun readMetaGyroCal(dir: File): GyroCalibration? = parseGyroCal(meta(dir, "gyro_cal"))

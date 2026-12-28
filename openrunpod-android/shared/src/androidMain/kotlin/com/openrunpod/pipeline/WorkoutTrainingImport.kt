@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.data.isStairActivity
 import com.openrunpod.data.RunningSample
 import com.openrunpod.data.read
@@ -22,14 +24,14 @@ internal class WorkoutTrainingImport(private val store: SessionStore) {
     private data class Grade(val at: Double, val pct: Double)
 
     suspend fun extract(dir: File, confirmedGrade: Double?, confirmedAngle: Double?): List<File> {
-        require(!dir.isStairActivity()) { "계단 활동은 러닝 학습에 사용할 수 없습니다." }
+        require(!dir.isStairActivity()) { localized("계단 활동은 러닝 학습에 사용할 수 없습니다.", "Stair activities cannot be used for running training.") }
         val context = currentCoroutineContext()
         val angle = SessionReplay.meta(dir, "initial_incline_degrees")?.toDoubleOrNull()?.takeIf { it in -30.0..30.0 }
             ?: confirmedAngle?.takeIf { it in -30.0..30.0 }
-            ?: error("기록의 기본 벨트 각도를 입력하세요.")
+            ?: error(localized("기록의 기본 벨트 각도를 입력하세요.", "Enter the base belt angle for this recording."))
         val duration = SessionReplay.meta(dir, "recording_duration_ms")?.toLongOrNull()?.toDouble()
-            ?: error("종료한 워크아웃만 학습에 사용할 수 있습니다.")
-        require(File(dir, "packet_timing.csv").isFile) { "워크아웃의 원시 샘플 시간 정보가 없습니다." }
+            ?: error(localized("종료한 워크아웃만 학습에 사용할 수 있습니다.", "Finish the workout before using it for training."))
+        require(File(dir, "packet_timing.csv").isFile) { localized("워크아웃의 원시 샘플 시간 정보가 없습니다.", "Raw sample timestamps are missing.") }
         val timeline = File(dir, "workout_incline.csv").takeIf { it.isFile }?.useLines { lines ->
             lines.drop(1).map { line ->
                 val at = line.substringBefore(',').toDouble()
@@ -40,14 +42,14 @@ internal class WorkoutTrainingImport(private val store: SessionStore) {
         }.orEmpty().ifEmpty {
             val grade = SessionReplay.meta(dir, "treadmill_grade_pct")?.toDoubleOrNull()
                 ?: confirmedGrade
-            require(grade != null && grade in -30.0..30.0) { "워크아웃 중 일정하게 유지한 설정 경사를 입력하세요." }
+            require(grade != null && grade in -30.0..30.0) { localized("워크아웃 중 일정하게 유지한 설정 경사를 입력하세요.", "Enter the constant grade setting used during the workout.") }
             listOf(Grade(0.0, grade))
         }
         require(timeline.zipWithNext().all { (first, second) -> first.at <= second.at })
         val reference = WorkoutSpeedReference(dir)
         val interval = SessionReplay.meta(dir, "local_interval") == "true"
         val predictions = if (interval) RunningSample.read(dir).sortedBy { it.elapsedMs } else emptyList()
-        require(!interval || predictions.isNotEmpty()) { "인터벌 정속 판정에 필요한 기존 모델 출력이 없습니다." }
+        require(!interval || predictions.isNotEmpty()) { localized("인터벌 정속 판정에 필요한 기존 모델 출력이 없습니다.", "Recorded model outputs are required to identify steady intervals.") }
         val candidates = linkedMapOf<Pair<Int, Int>, MutableList<Segment>>()
         val rawWindow = RawSpeedWindow()
         val axesValues = DoubleArray(6)
@@ -106,7 +108,7 @@ internal class WorkoutTrainingImport(private val store: SessionStore) {
                 .take(RAW_WINDOWS_PER_CASE / 4).toList()
         }.groupBy { it.case }
 
-        require(selected.isNotEmpty()) { "속도와 경사가 안정된 연속 8초 러닝 구간을 찾지 못했습니다." }
+        require(selected.isNotEmpty()) { localized("속도와 경사가 안정된 연속 8초 러닝 구간을 찾지 못했습니다.", "No continuous eight-second running segments with stable speed and grade were found.") }
         val corrections = SpeedCorrections(null, SessionReplay.readMetaAccelCal(dir), SessionReplay.readMetaGyroCal(dir))
         val created = mutableListOf<File>()
         try {

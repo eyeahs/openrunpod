@@ -36,7 +36,7 @@ interface IntervalsSessionStorage {
     fun clear()
 }
 
-/** IntervalsGym과 같은 세션 저장 구조. 액세스 토큰은 앱별로 보관한다. */
+/** Follow the IntervalsGym session format and keep access tokens local to each app. */
 class IntervalsOAuthSessionStorage(
     private val prefs: SharedPreferences,
 ) : IntervalsSessionStorage {

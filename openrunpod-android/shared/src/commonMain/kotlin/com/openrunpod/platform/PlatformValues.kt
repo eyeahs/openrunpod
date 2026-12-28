@@ -2,6 +2,7 @@ package com.openrunpod.platform
 
 import kotlin.math.PI
 
+internal expect fun usesKorean(): Boolean
 internal expect fun formatUs(pattern: String, vararg arguments: Any?): String
 internal expect fun plainDecimal(value: Double): String
 

@@ -1,16 +1,20 @@
 package com.openrunpod.ml
 
+import com.openrunpod.ui.localized
+
 internal enum class MotionLabel(
-    val title: String,
+    private val ko: String, private val en: String,
     val referenceGradePct: Int? = null,
     val recordable: Boolean = true,
 ) {
-    Running("러닝", recordable = false),
-    Stationary("정지", recordable = false),
-    Walking("평지 걷기 신호", referenceGradePct = 0),
-    Other("러닝 아님"),
-    StairsUp("계단 오르기"),
-    StairsDown("계단 내리기"),
+    Running("러닝", "Running", recordable = false),
+    Stationary("정지", "Stationary", recordable = false),
+    Walking("평지 걷기 신호", "Level walking", referenceGradePct = 0),
+    Other("러닝 아님", "Other"),
+    StairsUp("계단 오르기", "Upstairs"),
+    StairsDown("계단 내리기", "Downstairs");
+
+    val title get() = localized(ko, en)
 }
 
 internal const val MOTION_WINDOWS_PER_LABEL = 300

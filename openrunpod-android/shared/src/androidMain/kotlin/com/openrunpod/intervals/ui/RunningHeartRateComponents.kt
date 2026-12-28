@@ -1,5 +1,6 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.ui.localized
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -60,14 +61,14 @@ internal fun HeartRateGraph(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "심박 그래프",
+                text = localized("심박 그래프", "Heart rate"),
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "최근 5분",
+                text = localized("최근 5분", "Last 5 minutes"),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentColor.copy(alpha = 0.72f)
             )
@@ -154,7 +155,7 @@ internal fun HeartRateGraph(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "심박계 연결",
+                        text = localized("심박계 연결", "Connect heart rate monitor"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1

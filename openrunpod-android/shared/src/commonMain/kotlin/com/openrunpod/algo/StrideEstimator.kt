@@ -3,7 +3,7 @@ package com.openrunpod.algo
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** 단위 변환을 마친 IMU 샘플. gyro: rad/s, acc: m/s² (비력, 정지 시 +g) */
+/** IMU sample in SI units. Gyro in rad/s, specific force in m/s² (+g at rest). */
 class ImuSample(
     val index: Long,
     val gyro: Vec3,
@@ -11,33 +11,33 @@ class ImuSample(
     val saturated: Boolean,
 )
 
-/** 한 발의 한 걸음(ZV → 다음 ZV) 분석 결과 */
+/** One stride of the instrumented foot, from one zero-velocity point to the next */
 data class Stride(
     val startIndex: Long,
     val endIndex: Long,
     val timeSec: Double,
-    val lengthM: Double, // 3D 이동 거리 (경사 트레드밀에서도 벨트면 기준 거리)
+    val lengthM: Double, // 3D displacement along the belt plane, including on inclines
     val horizM: Double,
     val vertM: Double,
     val peakGyro: Double, // rad/s
     val peakAccG: Double,
-    val satFrac: Double, // 포화 샘플 비율
-    val residualV: Double, // 보정 전 걸음 끝 잔류 속도 (m/s). 클수록 적분 품질 나쁨
-    val lowGyroFrac: Double, // 회전이 거의 없는 샘플 비율 (접지 시간 대리 지표)
-    val groundContactMs: Double? = null, // 저에너지 접지 구간 기반 추정. 충격/발 구름 구간은 검증 필요
+    val satFrac: Double, // Fraction of saturated samples
+    val residualV: Double, // End velocity before correction (m/s). Larger residuals indicate poorer integration.
+    val lowGyroFrac: Double, // Fraction of samples with little rotation, a proxy for contact time
+    val groundContactMs: Double? = null, // Estimate from low-energy stance. Impact and roll phases need further validation.
 ) {
     val zuptSpeed: Double get() = lengthM / timeSec
-    val cadenceSpm: Double get() = 120.0 / timeSec // 한 발 주기 → 양발 기준 걸음/분
+    val cadenceSpm: Double get() = 120.0 / timeSec // Convert the single-foot period to steps per minute for both feet.
 }
 
 /**
- * ZUPT(Zero-Velocity Update) 기반 보폭 추정 = "정적 분석".
+ * Stride estimation using zero-velocity updates (ZUPT), called static analysis in the app.
  *
- * 1. 저에너지 접촉 구간의 가장 안정적인 내부 자세를 지지 기준점(ZV)으로 사용
- *    (트레드밀에서는 벨트 기준 좌표계에서 정지 → 같은 원리로 동작)
- * 2. ZV에서 중력 방향으로 자세를 초기화하고 다음 ZV까지 자이로로 자세 적분
- * 3. 가속도를 항법 좌표계로 돌려 중력 제거 후 속도 적분
- * 4. 다음 ZV의 잔류 속도를 선형으로 빼서 드리프트 보정 → 위치 적분 → 보폭
+ * 1. Use the most stable point within a low-energy stance as the zero-velocity (ZV) reference.
+ *    On a treadmill the foot is stationary relative to the belt during stance.
+ * 2. Initialize orientation from gravity at ZV and integrate the gyro until the next ZV.
+ * 3. Rotate acceleration into the navigation frame, remove gravity and integrate velocity.
+ * 4. Subtract the final velocity residual linearly over time and integrate position for stride length.
  */
 class StrideEstimator(
     private val cfg: Config = Config(),
@@ -48,16 +48,16 @@ class StrideEstimator(
     ): List<Stride> = strict.replayDetectedContacts(samples, dt, contacts)
 
     data class Config(
-        val windowSamples: Int = 15, // ZV 에너지 창 (~18 ms @833 Hz)
+        val windowSamples: Int = 15, // ZV energy window (about 18 ms at 833 Hz)
         val zvGyroRms: Double = 1.2, // rad/s
         val zvAccRms: Double = 3.0, // m/s², ||a|-g|
-        val minStrideSec: Double = 0.45, // 한 발 주기 하한
+        val minStrideSec: Double = 0.45, // Minimum single-foot stride period
         val maxStrideSec: Double = 1.6,
-        val maxStillSec: Double = 1.5, // 정지 구간이 이보다 길면 접지가 아니라 서 있는 것 (걷기 접지는 ~0.7 s)
-        val confirmSec: Double = 0.2, // 정지 구간이 끝나고 이만큼 지나면 ZV 확정
-        val mergeGapSamples: Int = 12, // 이보다 짧게 끊긴 정지 구간은 하나로 봄
+        val maxStillSec: Double = 1.5, // Longer stationary intervals indicate standing. Walking stance lasts about 0.7 s.
+        val confirmSec: Double = 0.2, // Delay after the stationary interval before confirming ZV
+        val mergeGapSamples: Int = 12, // Merge stationary intervals separated by shorter gaps.
         val minRunSamples: Int = 3,
-        val minSwingGyro: Double = 4.0, // rad/s, 이보다 약하면 달리기가 아님(정지/제자리)
+        val minSwingGyro: Double = 4.0, // Minimum angular speed for running in rad/s. Reject rest and motion in place below this value.
         val lowGyroThr: Double = 1.0, // rad/s
         val minLengthM: Double = 0.2,
         val maxLengthM: Double = 4.0,
@@ -145,7 +145,7 @@ private class StrideContactDetector(
     private val contactWindow = ContactEnergyWindow(cfg.windowSamples)
     private var swingEnergy = 0.0
 
-    /** 버퍼에 쌓인 샘플 수 (테스트·진단용) */
+    /** Buffered sample count for tests and diagnostics */
     val bufferedSamples: Int get() = buf.size
     private var bufStart = 0L
 
@@ -231,7 +231,7 @@ private class StrideContactDetector(
         }.also { reset() }
     }
 
-    /** 샘플 하나를 넣고, 걸음이 확정되면 결과를 반환 */
+    /** Accept one sample and return a result when a stride is confirmed. */
     fun push(
         s: ImuSample,
         dt: Double,
@@ -256,9 +256,9 @@ private class StrideContactDetector(
             if (cur.count > 0 && center - cur.end > cfg.mergeGapSamples) finishRun()
             cur.add(center, contactWindow.acceleration * (1.0 / w), contactWindow.rotation * (1.0 / w), e)
             if (cur.count > cfg.maxStillSec / dt) {
-                // 서 있음(또는 책상 위): 걸음이 아니므로 기준점을 버리고 버퍼를 비운다.
-                // 이 처리가 없으면 정지해 있는 동안 버퍼가 끝없이 자란다.
-                // 긴 정지 구간은 자이로 바이어스·중력 추정에 가장 좋은 데이터이므로 반영.
+                // Standing still or resting on a desk ends the stride sequence. Drop the anchor and clear the buffer.
+                // Otherwise the buffer would grow indefinitely at rest.
+                // Use prolonged rest to refine gyro bias and gravity estimates.
                 updateCalibration(cur.gyro * (1.0 / cur.count), cur.acc * (1.0 / cur.count))
                 lastZv = -1
                 clearCandidate()
@@ -283,7 +283,7 @@ private class StrideContactDetector(
             }
             clearCandidate()
         } else if (lastZv >= 0 && !hasRun && center - lastZv > (cfg.maxStrideSec / dt).toLong()) {
-            lastZv = -1 // 동기 상실: 다음 ZV부터 다시
+            lastZv = -1 // Lost sync. Resume at the next ZV point.
             trimTo(s.index - w)
         } else if (lastZv < 0 && !hasRun && buf.size > w * 8) {
             trimTo(s.index - w)
@@ -346,7 +346,7 @@ private class StrideContactDetector(
         best = Run()
     }
 
-    /** 정지 구간 평균으로 자이로 바이어스와 국소 중력 크기를 천천히 갱신 */
+    /** Slowly adjust gyro bias and local gravity magnitude using stationary averages. */
     private fun updateCalibration(
         gyroMean: Vec3,
         accMean: Vec3,
@@ -383,19 +383,19 @@ private class StrideContactDetector(
         val t = n * dt
         if (t < cfg.minStrideSec || t > cfg.maxStrideSec) return null
 
-        var q = Quat.fromTo(lastZvAcc, Vec3.EZ) // 중력 방향을 +z로 정렬 (yaw는 임의)
+        var q = Quat.fromTo(lastZvAcc, Vec3.EZ) // Align the gravity reference with +z. Yaw is arbitrary.
         val gNav = Vec3.EZ * gravity
         var v = Vec3.ZERO
         val velocities = onTrajectory?.takeIf { captureTrajectory }?.let { ArrayList<Vec3>(n + 1).apply { add(Vec3.ZERO) } }
-        var vSum = Vec3.ZERO // Σ (v_k + v_{k+1}) / 2  (사다리꼴)
+        var vSum = Vec3.ZERO // Σ (v_k + v_{k+1}) / 2  (trapezoidal rule)
         var peakGyro = 0.0
         var peakAcc = 0.0
         var sat = 0
         var low = 0
 
-        // 자세·속도·위치를 모두 사다리꼴로 적분.
-        // 1차(왼쪽 합) 적분은 회전이 빠른 스윙 구간에서 자세가 반 샘플 늦어져
-        // 전진 가속도가 수직으로 새고, 경사 오프셋을 만들 수 있다.
+        // Use trapezoidal integration for orientation, velocity and position.
+        // Left-endpoint integration lags orientation by half a sample during rapid swings,
+        // leaking forward acceleration into the vertical axis and biasing grade.
         var omegaPrev = buf[i0].gyro - gyroBias
         var aPrev = q.rotate(buf[i0].acc) - gNav
         for (k in i0 until i1) {
@@ -419,7 +419,7 @@ private class StrideContactDetector(
             aPrev = aNext
         }
 
-        // 잔류 속도를 시간에 비례해 빼는 선형 드리프트 보정:
+        // Correct drift by subtracting the final velocity residual in proportion to elapsed time.
         // Σ_{k=0..n-1} ((v_k + v_{k+1})/2 − v_n (k + 1/2)/n) dt = (Σ − v_n n/2) dt
         val d = (vSum - v * (n / 2.0)) * dt
         val length = d.norm()

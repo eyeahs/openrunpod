@@ -61,7 +61,10 @@ android {
 }
 
 tasks.withType<Test>().configureEach {
-    // OfflineSessionTest: ./gradlew testDebugUnitTest -Psession=<세션 폴더>
+    // Existing fixture assertions cover the Korean UI. Locale tests exercise both languages.
+    systemProperty("user.language", "ko")
+    systemProperty("user.country", "KR")
+    // OfflineSessionTest: ./gradlew testDebugUnitTest -Psession=<session-directory>
     systemProperty("openrunpod.session", (project.findProperty("session") ?: "").toString())
     systemProperty("openrunpod.noAccelCal", (project.findProperty("noAccelCal") ?: "").toString())
     for (property in listOf("speedEvaluation", "endpointEvaluation", "landingEvaluation")) {

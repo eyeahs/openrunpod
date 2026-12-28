@@ -1,5 +1,7 @@
 package com.openrunpod.ble
 
+import com.openrunpod.ui.localized
+
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -43,7 +45,7 @@ sealed class BleState(
             is Scanning, is SettingUp, is Reconnecting -> true
         }
 
-    internal data object Idle : BleState("연결 안 됨")
+    internal data object Idle : BleState(localized("연결 안 됨", "Disconnected"))
 
     internal class Failed(
         message: String,
@@ -52,11 +54,11 @@ sealed class BleState(
     internal class Scanning(
         val scanner: BluetoothLeScanner,
         val callback: ScanCallback,
-    ) : BleState("OpenRunPod 찾는 중…")
+    ) : BleState(localized("OpenRunPod 찾는 중…", "Searching for OpenRunPod…"))
 
     internal class Reconnecting(
         status: Int,
-    ) : BleState("연결 끊김 ($status), 재연결 중…")
+    ) : BleState(localized("연결 끊김 ($status), 재연결 중…", "Disconnected ($status), reconnecting…"))
 
     internal sealed class GattState(
         val gatt: BluetoothGatt,
@@ -70,34 +72,34 @@ sealed class BleState(
 
     internal class Connecting(
         gatt: BluetoothGatt,
-    ) : SettingUp(gatt, "연결 중…")
+    ) : SettingUp(gatt, localized("연결 중…", "Connecting…"))
 
     internal class NegotiatingMtu(
         gatt: BluetoothGatt,
-    ) : SettingUp(gatt, "MTU 협상 중…")
+    ) : SettingUp(gatt, localized("MTU 협상 중…", "Negotiating MTU…"))
 
     internal class DiscoveringServices(
         gatt: BluetoothGatt,
         val mtu: Int,
-    ) : SettingUp(gatt, "서비스 탐색 중…")
+    ) : SettingUp(gatt, localized("서비스 탐색 중…", "Discovering services…"))
 
     internal class EnablingNotifications(
         gatt: BluetoothGatt,
         val mtu: Int,
-    ) : SettingUp(gatt, "Notify 설정 중…")
+    ) : SettingUp(gatt, localized("Notify 설정 중…", "Enabling notifications…"))
 
     internal class Streaming(
         gatt: BluetoothGatt,
-        mtu: Int,
-    ) : GattState(gatt, "연결됨 (MTU $mtu)") {
+        val mtu: Int,
+    ) : GattState(gatt, localized("연결됨 (MTU $mtu)", "Connected (MTU $mtu)")) {
         val receivedSamples = AtomicLong()
     }
 }
 
 /**
- * 스캔 → 연결 → MTU 247 → 연결 우선순위 HIGH / 2M PHY → 서비스 탐색 → Notify 활성화.
- * 사용자가 해제하지 않았는데 끊기면 자동 재연결.
- * 권한(BLUETOOTH_SCAN/CONNECT)은 호출 전에 Activity에서 받아둔다.
+ * Scan → connect → request MTU 247 → high priority and 2M PHY → discover services → enable notifications.
+ * Reconnect automatically unless the user disconnected.
+ * The Activity must request BLUETOOTH_SCAN and BLUETOOTH_CONNECT before calling.
  */
 @SuppressLint("MissingPermission")
 class PodBleClient(
@@ -108,7 +110,7 @@ class PodBleClient(
     private val manager = context.getSystemService(BluetoothManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow<BleState>(BleState.Idle)
-    private val mutableStatus = MutableStateFlow(PodConnectionStatus(text = BleState.Idle.text, isBle = true))
+    private val mutableStatus = MutableStateFlow(PodConnectionStatus(isBle = true))
     internal val status = mutableStatus.asStateFlow()
     val state: StateFlow<BleState> = _state.asStateFlow()
 
@@ -175,23 +177,23 @@ class PodBleClient(
 
                 override fun onScanFailed(errorCode: Int) {
                     main.post {
-                        if ((_state.value as? BleState.Scanning)?.callback === this) fail("스캔 실패 ($errorCode)")
+                        if ((_state.value as? BleState.Scanning)?.callback === this) fail(localized("스캔 실패 ($errorCode)", "Scan failed ($errorCode)"))
                     }
                 }
             }
         try {
             val scanner = manager?.adapter?.bluetoothLeScanner
             if (scanner == null) {
-                fail("블루투스가 꺼져 있음")
+                fail(localized("블루투스가 꺼져 있음", "Bluetooth is off"))
                 return
             }
             transition(BleState.Scanning(scanner, callback))
             scanner.startScan(listOf(filter), settings, callback)
             main.postDelayed(scanTimeout, 15_000)
         } catch (_: SecurityException) {
-            fail("블루투스 권한을 확인하세요")
+            fail(localized("블루투스 권한을 확인하세요", "Check Bluetooth permissions"))
         } catch (_: IllegalStateException) {
-            fail("블루투스 스캔을 시작하지 못함")
+            fail(localized("블루투스 스캔을 시작하지 못함", "Could not start Bluetooth scan"))
         }
     }
 
@@ -201,11 +203,11 @@ class PodBleClient(
 
     private val scanTimeout =
         Runnable {
-            if (_state.value is BleState.Scanning) fail("기기를 찾지 못함 (전원/거리 확인)")
+            if (_state.value is BleState.Scanning) fail(localized("기기를 찾지 못함 (전원/거리 확인)", "No device found. Check power and proximity."))
         }
     private val setupTimeout =
         Runnable {
-            if (_state.value is BleState.SettingUp) fail("연결 설정 시간 초과. 다시 연결하세요")
+            if (_state.value is BleState.SettingUp) fail(localized("연결 설정 시간 초과. 다시 연결하세요", "Connection timed out. Reconnect to try again."))
         }
     private val reconnect =
         Runnable {
@@ -224,21 +226,25 @@ class PodBleClient(
                     main,
                 )
             if (gatt == null) {
-                fail("연결을 시작하지 못함")
+                fail(localized("연결을 시작하지 못함", "Could not start connection"))
                 return
             }
             transition(BleState.Connecting(gatt))
             main.postDelayed(setupTimeout, 20_000)
         } catch (_: SecurityException) {
-            fail("블루투스 권한을 확인하세요")
+            fail(localized("블루투스 권한을 확인하세요", "Check Bluetooth permissions"))
         }
     }
 
-    /** 메인 스레드에서 상태를 바꾸고, 끝난 단계의 타이머와 핸들을 정리한다. */
+    /** Update state on the main thread and release timers and handles as each stage ends. */
     private fun transition(next: BleState) {
         val previous = _state.value
         _state.value = next
-        mutableStatus.value = PodConnectionStatus(next.connected, next.busy, next.text, isBle = true)
+        mutableStatus.value = when (next) {
+            BleState.Idle -> PodConnectionStatus(isBle = true)
+            is BleState.Streaming -> PodConnectionStatus(connected = true, isBle = true, mtu = next.mtu)
+            else -> PodConnectionStatus(busy = next.busy, message = next.text, isBle = true)
+        }
         if (previous is BleState.Streaming) {
             main.removeCallbacks(pollBattery)
             main.removeCallbacks(pollReceiveRate)
@@ -284,7 +290,7 @@ class PodBleClient(
         try {
             action(current)
         } catch (_: SecurityException) {
-            fail("블루투스 권한을 확인하세요")
+            fail(localized("블루투스 권한을 확인하세요", "Check Bluetooth permissions"))
         }
     }
 
@@ -302,12 +308,12 @@ class PodBleClient(
                     }
 
                     status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED -> {
-                        fail("연결 실패 ($status)")
+                        fail(localized("연결 실패 ($status)", "Connection failed ($status)"))
                     }
 
                     newState == BluetoothProfile.STATE_CONNECTED && current is BleState.Connecting -> {
                         transition(BleState.NegotiatingMtu(g))
-                        if (!g.requestMtu(247)) fail("MTU 협상을 시작하지 못함")
+                        if (!g.requestMtu(247)) fail(localized("MTU 협상을 시작하지 못함", "Could not start MTU negotiation"))
                     }
                 }
             }
@@ -317,10 +323,10 @@ class PodBleClient(
                 mtu: Int,
                 status: Int,
             ) = withGatt<BleState.NegotiatingMtu>(g) {
-                // ATT 오버헤드 3바이트와 패킷 헤더, IMU 샘플 하나가 들어가야 한다.
+                // Allow three bytes for ATT overhead, the packet header and at least one IMU sample.
                 val minimumMtu = 3 + PodProtocol.HEADER_LEN + PodProtocol.SAMPLE_LEN
                 if (status != BluetoothGatt.GATT_SUCCESS || mtu < minimumMtu) {
-                    fail("MTU 협상 실패 ($status, MTU $mtu)")
+                    fail(localized("MTU 협상 실패 ($status, MTU $mtu)", "MTU negotiation failed ($status, MTU $mtu)"))
                     return@withGatt
                 }
                 g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
@@ -330,7 +336,7 @@ class PodBleClient(
                     BluetoothDevice.PHY_OPTION_NO_PREFERRED,
                 )
                 transition(BleState.DiscoveringServices(g, mtu))
-                if (!g.discoverServices()) fail("서비스 탐색을 시작하지 못함")
+                if (!g.discoverServices()) fail(localized("서비스 탐색을 시작하지 못함", "Could not start service discovery"))
             }
 
             override fun onServicesDiscovered(
@@ -338,17 +344,17 @@ class PodBleClient(
                 status: Int,
             ) = withGatt<BleState.DiscoveringServices>(g) { current ->
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    fail("서비스 탐색 실패 ($status)")
+                    fail(localized("서비스 탐색 실패 ($status)", "Service discovery failed ($status)"))
                     return@withGatt
                 }
                 val chr = g.getService(SERVICE_UUID)?.getCharacteristic(STREAM_UUID)
                 val cccd = chr?.getDescriptor(CCCD_UUID)
                 if (chr == null || cccd == null) {
-                    fail("OpenRunPod 서비스를 찾지 못함")
+                    fail(localized("OpenRunPod 서비스를 찾지 못함", "OpenRunPod service not found"))
                     return@withGatt
                 }
                 if (!g.setCharacteristicNotification(chr, true)) {
-                    fail("Notify 등록 실패")
+                    fail(localized("Notify 등록 실패", "Notification registration failed"))
                     return@withGatt
                 }
                 val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
@@ -360,7 +366,7 @@ class PodBleClient(
                         @Suppress("DEPRECATION")
                         (cccd.setValue(value) && g.writeDescriptor(cccd))
                     }
-                if (!accepted) fail("Notify 설정을 시작하지 못함")
+                if (!accepted) fail(localized("Notify 설정을 시작하지 못함", "Could not start notification setup"))
             }
 
             override fun onDescriptorWrite(
@@ -372,7 +378,7 @@ class PodBleClient(
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     transition(BleState.Streaming(g, current.mtu))
                 } else {
-                    fail("Notify 설정 실패 ($status)")
+                    fail(localized("Notify 설정 실패 ($status)", "Notification setup failed ($status)"))
                 }
             }
 
@@ -401,7 +407,7 @@ class PodBleClient(
                 handlePacket(g, c, value)
             }
 
-            // Android 12 이하
+            // Android 12 and earlier
             @Deprecated("Deprecated in Java")
             override fun onCharacteristicChanged(
                 g: BluetoothGatt,
@@ -420,7 +426,7 @@ class PodBleClient(
         value: ByteArray,
     ) {
         val current = _state.value
-        // CCCD 쓰기 완료를 기다리는 동안 도착한 Notify도 전달한다.
+        // Forward notifications even while waiting for the CCCD write to complete.
         if (current !is BleState.GattState || current.gatt !== g || c.uuid != STREAM_UUID) return
         if (current is BleState.Streaming) {
             current.receivedSamples.addAndGet(StreamPacket.sampleCountIn(value).toLong())

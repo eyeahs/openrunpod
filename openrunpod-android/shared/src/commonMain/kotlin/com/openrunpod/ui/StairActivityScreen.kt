@@ -1,5 +1,6 @@
 package com.openrunpod.ui
 
+import com.openrunpod.intervals.workoutDisplayName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,27 +48,27 @@ internal fun StairActivityScreen(vm: MainViewModel, onOpenIntervalsConnection: (
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text("계단 활동", style = MaterialTheme.typography.titleLarge)
+            Text(localized("계단 활동", "Stair activity"), style = MaterialTheme.typography.titleLarge)
             if (active == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = estimateHeight, onClick = { estimateHeight = true }, label = { Text("실제 계단") })
-                    FilterChip(selected = !estimateHeight, onClick = { estimateHeight = false }, label = { Text("스텝밀") })
+                    FilterChip(selected = estimateHeight, onClick = { estimateHeight = true }, label = { Text(localized("실제 계단", "Stairs")) })
+                    FilterChip(selected = !estimateHeight, onClick = { estimateHeight = false }, label = { Text(localized("스텝밀", "Stepmill")) })
                 }
                 if (!estimateHeight) {
                     OutlinedTextField(
                         value = heightInput,
                         onValueChange = { heightInput = it },
-                        label = { Text("계단 한 칸 높이 (cm)") },
+                        label = { Text(localized("계단 한 칸 높이 (cm)", "Step height (cm)")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         isError = heightInput.isNotBlank() && stepmillHeightCm == null,
                         supportingText = if (heightInput.isNotBlank() && stepmillHeightCm == null) {
-                            { Text("1~100 cm 범위로 입력하세요.") }
+                            { Text(localized("1~100 cm 범위로 입력하세요.", "Enter 1–100 cm.")) }
                         } else null,
                     )
                 }
-                if (!pod.connected) Text("원시 IMU 기록을 시작하려면 풋팟을 연결하세요.")
-                if (startFailed) Text("진행 중인 기록과 학습을 종료한 뒤 다시 시도하세요.")
+                if (!pod.connected) Text(localized("원시 IMU 기록을 시작하려면 풋팟을 연결하세요.", "Connect the pod to record raw IMU data."))
+                if (startFailed) Text(localized("진행 중인 기록과 학습을 종료한 뒤 다시 시도하세요.", "Stop recording and training, then try again."))
                 Button(
                     enabled = run.progress == null && !run.busy && !run.retrySave && !training.busy &&
                         run.completion?.awaitingSaveChoice != true && !programRunning && pod.connected &&
@@ -77,28 +78,28 @@ internal fun StairActivityScreen(vm: MainViewModel, onOpenIntervalsConnection: (
                         startFailed = !vm.startStairStepper(stepmillHeightCm.takeUnless { estimateHeight })
                         if (!startFailed) vm.intervalsRun.value.progress?.let { launchWorkout(it.runId) }
                     },
-                ) { Text("기록 시작") }
+                ) { Text(localized("기록 시작", "Start recording")) }
             } else {
-                Button(onClick = { launchWorkout(active.runId) }) { Text("진행 중인 계단 활동 열기") }
+                Button(onClick = { launchWorkout(active.runId) }) { Text(localized("진행 중인 계단 활동 열기", "Open stair activity")) }
             }
             run.message?.let { Text(it) }
-            if (run.retrySave) TextButton(onClick = vm::retryIntervalsSave) { Text("저장 다시 시도") }
+            if (run.retrySave) TextButton(onClick = vm::retryIntervalsSave) { Text(localized("저장 다시 시도", "Retry save")) }
         }
-        if (records.isNotEmpty()) item { Text("최근 계단 활동", style = MaterialTheme.typography.titleMedium) }
+        if (records.isNotEmpty()) item { Text(localized("최근 계단 활동", "Recent stair activities"), style = MaterialTheme.typography.titleMedium) }
         items(records, key = { it.id }) { record ->
-            Text("${record.name} · ${record.date} · ${stairElapsed(record.elapsedMs)}")
+            Text("${workoutDisplayName(record.name)} · ${record.date} · ${stairElapsed(record.elapsedMs)}")
             record.climbedSteps?.let { StairStepsText(it, record.descendedSteps) }
-            record.stepmillHeightM?.let { Text("계단 높이 ${formatUs("%.1f", it * 100)} cm") }
+            record.stepmillHeightM?.let { Text(localized("계단 높이 ${formatUs("%.1f", it * 100)} cm", "Step height ${formatUs("%.1f", it * 100)} cm")) }
             StairElevationText(record.ascentM, record.descentM)
             if (record.uploaded) {
-                Text("Intervals.icu 업로드 완료")
+                Text(localized("Intervals.icu 업로드 완료", "Uploaded to Intervals.icu"))
             } else {
                 val connected = account is IntervalsConnectionState.Connected
                 TextButton(
                     onClick = { if (connected) vm.uploadIntervalsRun(record.id) else onOpenIntervalsConnection() },
                     enabled = run.progress == null && !run.busy && !run.retrySave && (!connected || record.canUpload),
-                ) { Text("Intervals.icu 업로드") }
-                if (connected && !record.canUpload) Text("운동을 시작한 계정으로 연결하세요.")
+                ) { Text(localized("Intervals.icu 업로드", "Upload to Intervals.icu")) }
+                if (connected && !record.canUpload) Text(localized("운동을 시작한 계정으로 연결하세요.", "Connect with the account used to start this workout."))
             }
         }
     }
@@ -119,23 +120,23 @@ internal fun StairWorkoutScreen(vm: MainViewModel, runId: String, onClose: () ->
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             if (active != null) item {
-                Text(active.workout.name, style = MaterialTheme.typography.headlineMedium)
+                Text(workoutDisplayName(active.workout.name), style = MaterialTheme.typography.headlineMedium)
                 Text(stairElapsed(active.elapsedMs), style = MaterialTheme.typography.displayMedium)
                 StairStepsText(active.climbedSteps ?: 0, active.descendedSteps)
                 val configuredHeight = active.stepmillHeightM
                 if (configuredHeight != null) {
-                    Text("설정한 계단 높이 ${formatUs("%.1f", configuredHeight * 100)} cm")
+                    Text(localized("설정한 계단 높이 ${formatUs("%.1f", configuredHeight * 100)} cm", "Set height ${formatUs("%.1f", configuredHeight * 100)} cm"))
                 } else {
                     active.latestStepHeightM?.let {
-                        Text("최근 계단 한 칸 높이 약 ${formatUs("%.1f", it * 100)} cm")
+                        Text(localized("최근 계단 한 칸 높이 약 ${formatUs("%.1f", it * 100)} cm", "Recent step height ~${formatUs("%.1f", it * 100)} cm"))
                     }
                 }
-                if (!pod.connected) Text("풋팟 연결 끊김 · IMU 수신 대기")
+                if (!pod.connected) Text(localized("풋팟 연결 끊김 · IMU 수신 대기", "Pod disconnected · Waiting for IMU data"))
                 StairElevationText(active.ascentM, active.descentM)
-                active.heartRate?.let { Text("심박 $it bpm") }
-                if (configuredHeight == null) Text(active.stairMotionTitle ?: "계단 동작 감지 대기")
-                active.stairCadenceSpm?.let { Text(formatUs("케이던스 %.0f 걸음/분", it)) }
-                Button(enabled = active.elapsedMs >= 1000, onClick = vm::finishIntervalsRun) { Text("기록 종료") }
+                active.heartRate?.let { Text(localized("심박 $it bpm", "Heart rate $it bpm")) }
+                if (configuredHeight == null) Text(active.stairMotionTitle ?: localized("계단 동작 감지 대기", "Waiting for stair motion"))
+                active.stairCadenceSpm?.let { Text(formatUs(localized("케이던스 %.0f 걸음/분", "Cadence %.0f steps/min"), it)) }
+                Button(enabled = active.elapsedMs >= 1000, onClick = vm::finishIntervalsRun) { Text(localized("기록 종료", "Stop recording")) }
             }
         }
         if (awaiting) ActivitySaveDialog(vm, runId)
@@ -144,20 +145,20 @@ internal fun StairWorkoutScreen(vm: MainViewModel, runId: String, onClose: () ->
 
 @Composable
 private fun StairStepsText(climbed: Int, descended: Int?) {
-    val descent = descended?.takeIf { it > 0 }?.let { " · 내려간 계단 약 ${it}칸" }.orEmpty()
-    Text("오른 계단 약 ${climbed}칸$descent", style = MaterialTheme.typography.titleMedium)
+    val descent = descended?.takeIf { it > 0 }?.let { localized(" · 내려간 계단 약 ${it}칸", " · Down ~${it}") }.orEmpty()
+    Text(localized("오른 계단 약 ${climbed}칸$descent", "Steps up ~${climbed}$descent"), style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
 private fun StairElevationText(ascentM: Double?, descentM: Double?) {
     val heights = listOfNotNull(
-        ascentM?.let { "상승 약 ${formatUs("%.1f", it)} m" },
-        descentM?.let { "하강 약 ${formatUs("%.1f", it)} m" },
+        ascentM?.let { localized("상승 약 ${formatUs("%.1f", it)} m", "Ascent ~${formatUs("%.1f", it)} m") },
+        descentM?.let { localized("하강 약 ${formatUs("%.1f", it)} m", "Descent ~${formatUs("%.1f", it)} m") },
     )
     if (heights.isNotEmpty()) Text(heights.joinToString(" · "))
 }
 
 private fun stairElapsed(elapsedMs: Long): String {
     val seconds = elapsedMs / 1000
-    return "${seconds / 60}분 ${seconds % 60}초"
+    return localized("${seconds / 60}분 ${seconds % 60}초", "${seconds / 60}m ${seconds % 60}s")
 }

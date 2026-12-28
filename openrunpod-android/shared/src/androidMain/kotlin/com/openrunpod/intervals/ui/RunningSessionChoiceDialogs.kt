@@ -1,5 +1,6 @@
 package com.openrunpod.intervals.ui
 
+import com.openrunpod.ui.localized
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,11 +15,11 @@ internal fun RunningStopSaveDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("운동 중지") },
+        title = { Text(localized("운동 중지", "Stop workout")) },
         text = {
             Text(
-                if (canSave) "현재까지 수행한 러닝 기록을 저장하고 Intervals.icu에 업로드할까요?"
-                else "아직 저장할 러닝 구간이 없습니다.",
+                if (canSave) localized("현재까지 수행한 러닝 기록을 저장하고 Intervals.icu에 업로드할까요?", "Save this run and upload it to Intervals.icu?")
+                else localized("아직 저장할 러닝 구간이 없습니다.", "There are no running segments to save yet."),
             )
         },
         confirmButton = {
@@ -26,14 +27,14 @@ internal fun RunningStopSaveDialog(
                 onClick = onSave,
                 enabled = canSave,
             ) {
-                Text("저장")
+                Text(localized("저장", "Save"))
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDiscard,
             ) {
-                Text("삭제")
+                Text(localized("삭제", "Delete"))
             }
         }
     )

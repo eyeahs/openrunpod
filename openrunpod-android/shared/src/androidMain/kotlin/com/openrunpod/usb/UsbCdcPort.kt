@@ -1,5 +1,7 @@
 package com.openrunpod.usb
 
+import com.openrunpod.ui.localized
+
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -23,7 +25,7 @@ internal class UsbCdcPort private constructor(
         var offset = 0
         while (offset < bytes.size) {
             val written = connection.bulkTransfer(output, bytes, offset, bytes.size - offset, CONTROL_TIMEOUT_MS)
-            if (written <= 0) throw IOException("USB 전송이 중단됐습니다.")
+            if (written <= 0) throw IOException(localized("USB 전송이 중단됐습니다.", "USB transfer interrupted."))
             offset += written
         }
     }
@@ -59,22 +61,22 @@ internal class UsbCdcPort private constructor(
             val interfaces = (0 until device.interfaceCount).map(device::getInterface)
             val control = interfaces.firstOrNull {
                 it.interfaceClass == UsbConstants.USB_CLASS_COMM && it.interfaceSubclass == 2
-            } ?: throw IOException("포드의 USB 시리얼 인터페이스를 찾지 못했습니다.")
+            } ?: throw IOException(localized("포드의 USB 시리얼 인터페이스를 찾지 못했습니다.", "Pod USB serial interface not found."))
             val data = interfaces.firstOrNull { it.interfaceClass == UsbConstants.USB_CLASS_CDC_DATA }
-                ?: throw IOException("포드의 USB 데이터 인터페이스를 찾지 못했습니다.")
+                ?: throw IOException(localized("포드의 USB 데이터 인터페이스를 찾지 못했습니다.", "Pod USB data interface not found."))
             val input = data.bulkEndpoint(UsbConstants.USB_DIR_IN)
             val output = data.bulkEndpoint(UsbConstants.USB_DIR_OUT)
-            val connection = manager.openDevice(device) ?: throw IOException("포드의 USB 포트를 열지 못했습니다.")
+            val connection = manager.openDevice(device) ?: throw IOException(localized("포드의 USB 포트를 열지 못했습니다.", "Could not open the pod USB port."))
             try {
                 if (!connection.claimInterface(control, true) || !connection.claimInterface(data, true)) {
-                    throw IOException("포드의 USB 포트를 사용할 수 없습니다.")
+                    throw IOException(localized("포드의 USB 포트를 사용할 수 없습니다.", "Pod USB port unavailable."))
                 }
                 val port = UsbCdcPort(connection, control, data, input, output)
                 val configured = connection.controlTransfer(
                     CDC_INTERFACE_OUT, SET_LINE_CODING, 0, control.id, lineCoding115200, lineCoding115200.size, CONTROL_TIMEOUT_MS,
                 )
                 if (configured != lineCoding115200.size || port.setLineState(DTR_AND_RTS) < 0) {
-                    throw IOException("포드의 USB 시리얼을 설정하지 못했습니다.")
+                    throw IOException(localized("포드의 USB 시리얼을 설정하지 못했습니다.", "Could not configure USB serial."))
                 }
                 return port
             } catch (failure: Exception) {
@@ -86,6 +88,6 @@ internal class UsbCdcPort private constructor(
         private fun UsbInterface.bulkEndpoint(direction: Int): UsbEndpoint =
             (0 until endpointCount).asSequence().map(::getEndpoint).firstOrNull {
                 it.type == UsbConstants.USB_ENDPOINT_XFER_BULK && it.direction == direction
-            } ?: throw IOException("포드의 USB 데이터 채널을 찾지 못했습니다.")
+            } ?: throw IOException(localized("포드의 USB 데이터 채널을 찾지 못했습니다.", "Pod USB data channel not found."))
     }
 }

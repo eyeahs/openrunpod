@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.algo.Vec3
 import com.openrunpod.ml.LiveRawSpeedWindows
 import com.openrunpod.ml.MotionClassifier
@@ -12,7 +14,7 @@ import com.openrunpod.ml.TREADMILL_HIDDEN_LAYERS
 import com.openrunpod.ml.TreadmillIncline
 import com.openrunpod.ml.hasRunningSignal
 
-internal val TREADMILL_STRIDE_TITLE = "6축 신경망 · 은닉층 ${TREADMILL_HIDDEN_LAYERS.size}개 · 트레드밀 경사 입력"
+internal val TREADMILL_STRIDE_TITLE = localized("6축 신경망 · 은닉층 ${TREADMILL_HIDDEN_LAYERS.size}개 · 트레드밀 경사 입력", "Six-axis neural network · ${TREADMILL_HIDDEN_LAYERS.size} hidden layers · treadmill grade input")
 
 internal class ImuSpeedPredictor(private val onMotion: ((StrideMotion?) -> Unit)? = null) {
     private val windows = LiveRawSpeedWindows(includeMotionFeatures = true)

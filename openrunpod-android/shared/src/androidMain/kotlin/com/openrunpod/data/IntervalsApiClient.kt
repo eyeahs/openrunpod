@@ -1,5 +1,7 @@
 package com.openrunpod.data
 
+import com.openrunpod.ui.localized
+
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -14,15 +16,15 @@ class IntervalsHttpException(
     val status: Int,
 ) : IllegalStateException(
         when (status) {
-            401 -> "Intervals.icu 인증이 만료되었습니다. 다시 연결하세요."
-            403 -> "Intervals.icu 요청 권한이 없습니다. 다시 연결하세요."
-            429 -> "Intervals.icu 요청이 많습니다. 잠시 뒤 다시 시도하세요."
-            else -> "Intervals.icu 요청 실패: HTTP $status"
+            401 -> localized("Intervals.icu 인증이 만료되었습니다. 다시 연결하세요.", "Intervals.icu authorization expired. Reconnect to continue.")
+            403 -> localized("Intervals.icu 요청 권한이 없습니다. 다시 연결하세요.", "Intervals.icu permission denied. Reconnect to continue.")
+            429 -> localized("Intervals.icu 요청이 많습니다. 잠시 뒤 다시 시도하세요.", "Too many Intervals.icu requests. Try again shortly.")
+            else -> localized("Intervals.icu 요청 실패: HTTP $status", "Intervals.icu request failed (HTTP $status)")
         },
     )
 
 interface IntervalsRemote {
-    fun authenticateApiKey(athleteId: String, apiKey: String): IntervalsToken = error("API Key 연결을 지원하지 않습니다.")
+    fun authenticateApiKey(athleteId: String, apiKey: String): IntervalsToken = error(localized("API Key 연결을 지원하지 않습니다.", "API key sign-in is unavailable."))
 
     fun exchangeCode(
         clientId: String,
@@ -44,14 +46,14 @@ interface IntervalsRemote {
     fun uploadWorkout(token: IntervalsToken, name: String, externalId: String, eventId: Int?, bytes: ByteArray): List<String>
 }
 
-/** IntervalsGym의 OAuth Bearer 인증과 multipart 업로드 방식에서 필요한 부분만 가져온다. */
+/** Use IntervalsGym's OAuth bearer authentication and multipart upload conventions. */
 class IntervalsApiClient(
     private val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) : IntervalsRemote {
     override fun authenticateApiKey(athleteId: String, apiKey: String): IntervalsToken {
         val token = IntervalsToken(apiKey, "ACTIVITY:WRITE,CALENDAR:READ", athleteId, "", usesApiKey = true)
         val profile = JSONObject(request("https://intervals.icu/api/v1/athlete/0", token = token))
-        require(profile.optString("id") == athleteId) { "Athlete ID와 API Key의 계정이 일치하지 않습니다." }
+        require(profile.optString("id") == athleteId) { localized("Athlete ID와 API Key의 계정이 일치하지 않습니다.", "The athlete ID and API key belong to different accounts.") }
         return IntervalsToken(apiKey, token.scope, athleteId, profile.optString("name"), usesApiKey = true)
     }
 
@@ -71,8 +73,8 @@ class IntervalsApiClient(
                 athlete?.optString("id").orEmpty(),
                 athlete?.optString("name").orEmpty(),
             )
-        require(token.accessToken.isNotBlank()) { "Intervals.icu 인증 정보를 받지 못했습니다." }
-        require(token.canUpload) { "활동 업로드 권한을 허용하고 다시 연결하세요." }
+        require(token.accessToken.isNotBlank()) { localized("Intervals.icu 인증 정보를 받지 못했습니다.", "No credentials received from Intervals.icu.") }
+        require(token.canUpload) { localized("활동 업로드 권한을 허용하고 다시 연결하세요.", "Allow activity uploads and reconnect.") }
         return token
     }
 
@@ -104,10 +106,10 @@ class IntervalsApiClient(
         val streams = JSONArray(request("$base/streams.json?types=time", token = token))
         val time = (0 until streams.length()).asSequence().mapNotNull(streams::optJSONObject)
             .firstOrNull { it.optString("type") == "time" }?.optJSONArray("data")
-            ?: error("Intervals.icu에서 워크아웃의 시간 스트림을 받지 못했습니다.")
+            ?: error(localized("Intervals.icu에서 워크아웃의 시간 스트림을 받지 못했습니다.", "Intervals.icu did not return workout timing data."))
         val seconds = List(time.length(), time::getInt)
         require(seconds.firstOrNull() == 0 && seconds.zipWithNext().all { (first, second) -> first < second }) {
-            "Intervals.icu의 시간 스트림에서 워크아웃 블록 경계를 확인하지 못했습니다."
+            localized("Intervals.icu의 시간 스트림에서 워크아웃 블록 경계를 확인하지 못했습니다.", "Could not locate workout block boundaries in the Intervals.icu time stream.")
         }
 
         fun indexAt(second: Int): Int {
@@ -125,7 +127,7 @@ class IntervalsApiClient(
                 .put("label", lap.label)
                 .put("type", if (lap.recovery) "RECOVERY" else "WORK"))
         }
-        require(intervals.length() > 0) { "Intervals.icu에서 기록된 블록을 찾지 못했습니다." }
+        require(intervals.length() > 0) { localized("Intervals.icu에서 기록된 블록을 찾지 못했습니다.", "No recorded blocks found on Intervals.icu.") }
         request(
             "$base/intervals?all=true", "application/json",
             intervals.toString().toByteArray(Charsets.UTF_8), token, method = "PUT",
@@ -167,7 +169,7 @@ class IntervalsApiClient(
         return when (val result = JSONTokener(response.ifBlank { "[]" }).nextValue()) {
             is JSONArray -> result.activityIds()
             is JSONObject -> (listOfNotNull(result.activityId()) + result.optJSONArray("activities")?.activityIds().orEmpty()).distinct()
-            else -> error("Intervals.icu 업로드 응답을 읽을 수 없습니다.")
+            else -> error(localized("Intervals.icu 업로드 응답을 읽을 수 없습니다.", "Could not read the Intervals.icu upload response."))
         }
     }
 

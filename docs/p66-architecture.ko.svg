@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="2136" viewBox="0 0 1120 2136" role="img" aria-labelledby="title desc" lang="ko">
+<title id="title">P66 트레드밀 속도 추정 구조</title>
+<desc id="desc">안드로이드 앱은 P24 기준 속도와 최근 2초 속도를 P66에 전달합니다. 여섯 주파수 대역의 GRU 상태로 주기별 속도와 변속을 추정합니다. 보정은 최근 2초 속도 방향으로 최대 0.8km/h까지 적용합니다.</desc>
+<g font-family="Arial, Helvetica, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+<rect x="0" y="0" width="1120" height="2136" rx="0" fill="#f5f9f8" stroke="none" stroke-width="1.6"/>
+<!-- Android live input -->
+<rect x="0" y="0" width="1120" height="126" rx="0" fill="#102f39" stroke="none" stroke-width="1.6"/>
+<text x="42" y="59" font-size="45" font-weight="700" fill="#98f1d8" text-anchor="start">P66</text>
+<text x="159" y="58" font-size="36" font-weight="700" fill="#ffffff" text-anchor="start">트레드밀 속도 추정</text>
+<text x="43" y="98" font-size="21" font-weight="500" fill="#c5e7e6" text-anchor="start">Android  /  최근 8초 입력  /  1초마다 갱신</text>
+<rect x="699" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="747" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="795" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="843" y="33" width="42" height="26" rx="5" fill="#367376" stroke="none" stroke-width="1.6"/>
+<rect x="891" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<rect x="939" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<rect x="987" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<rect x="1035" y="33" width="42" height="26" rx="5" fill="#7ce2c1" stroke="none" stroke-width="1.6"/>
+<text x="699" y="91" font-size="18" font-weight="600" fill="#d7efea" text-anchor="start">−8초</text>
+<text x="888" y="91" font-size="18" font-weight="600" fill="#d7efea" text-anchor="middle">−4초</text>
+<text x="1076" y="91" font-size="18" font-weight="700" fill="#98f1d8" text-anchor="end">현재</text>
+<rect x="40" y="152" width="1040" height="99" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="66" y="191" font-size="26" font-weight="700" fill="#102f39" text-anchor="start">풋팟  ·  6축 IMU</text>
+<text x="1053" y="190" font-size="21" font-weight="700" fill="#006c65" text-anchor="end">공칭 833 Hz  →  초당 416개 셀로 시간 가중 집계</text>
+<text x="66" y="225" font-size="21" font-weight="400" fill="#3d5964" text-anchor="start">가속도 3축  +  자이로 3축  +  축별 포화 마스크 6개</text>
+<text x="1053" y="225" font-size="21" font-weight="700" fill="#006c65" text-anchor="end">8 × 12 × 416</text>
+<path d="M293 252V281" stroke="#557780" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M286 277h14l-7 11Z" fill="#557780"/>
+<path d="M827 252V281" stroke="#557780" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M820 277h14l-7 11Z" fill="#557780"/>
+<!-- Trainable speed model and the Android feature extractor -->
+<rect x="40" y="289" width="506" height="249" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="63" y="306" width="68" height="33" rx="8" fill="#e3eefb" stroke="none" stroke-width="1.6"/>
+<text x="97" y="329" font-size="19" font-weight="700" fill="#235e98" text-anchor="middle">P24</text>
+<text x="145" y="332" font-size="25" font-weight="700" fill="#153641" text-anchor="start">기준 속도</text>
+<text x="64" y="369" font-size="20" font-weight="700" fill="#235e98" text-anchor="start">mamba-speed.onnx</text>
+<text x="64" y="402" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">IMU, 보행 주기, 품질, 문맥, 지지점 특징</text>
+<text x="64" y="432" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">FiLM으로 조정한 시계열  +  2초·4초 추정값</text>
+<text x="64" y="462" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">주기별 TCN과 릿지 회귀를 결합해 보정</text>
+<rect x="60" y="481" width="466" height="40" rx="8" fill="#ebf3fc" stroke="none" stroke-width="1.6"/>
+<text x="293" y="508" font-size="20" font-weight="700" fill="#235e98" text-anchor="middle">B = P24 기준 속도  ·  L = 최근 2초 속도</text>
+<rect x="574" y="289" width="506" height="249" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="598" y="332" font-size="25" font-weight="700" fill="#153641" text-anchor="start">보행 주기 추출</text>
+<text x="598" y="369" font-size="20" font-weight="700" fill="#006c65" text-anchor="start">원래 IMU 입력도 함께 전달</text>
+<text x="598" y="402" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">같은 발의 지지점 사이에서 움직임을 적분</text>
+<text x="598" y="432" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">주기 길이가 0.43~1.35초인 구간만 선택</text>
+<text x="598" y="462" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">2개 미만이면 지지점 검출 조건을 완화해 재시도</text>
+<rect x="594" y="481" width="466" height="40" rx="8" fill="#e6f5f1" stroke="none" stroke-width="1.6"/>
+<text x="827" y="508" font-size="20" font-weight="700" fill="#006c65" text-anchor="middle">최대 19개 주기  ·  주기마다 13개 특징</text>
+<path d="M293 539V569" stroke="#235e98" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M286 565h14l-7 11Z" fill="#235e98"/>
+<path d="M827 539V569" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M820 565h14l-7 11Z" fill="#006c65"/>
+<!-- P66 ONNX input names and shapes, including batch dimension -->
+<rect x="26" y="577" width="1068" height="1532" rx="23" fill="#e8f2f1" stroke="#a8c9c6" stroke-width="1.6"/>
+<text x="77" y="623" font-size="29" font-weight="700" fill="#006c65" text-anchor="start">p66.onnx</text>
+<text x="241" y="622" font-size="23" font-weight="700" fill="#153641" text-anchor="start">고정 가중치 기반 속도 보정</text>
+<text x="1044" y="623" font-size="18" font-weight="600" fill="#3d5964" text-anchor="end">입력 텐서 크기  ·  배치 1</text>
+<rect x="76" y="647" width="206" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="179" y="679" font-size="21" font-weight="700" fill="#235e98" text-anchor="middle">base (B, L)</text>
+<text x="179" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 2</text>
+<rect x="295" y="647" width="263" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="426.5" y="679" font-size="21" font-weight="700" fill="#006c65" text-anchor="middle">imu</text>
+<text x="426.5" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 8 × 12 × 416</text>
+<rect x="571" y="647" width="231" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="686.5" y="679" font-size="21" font-weight="700" fill="#54449b" text-anchor="middle">cycles</text>
+<text x="686.5" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 19 × 13</text>
+<rect x="815" y="647" width="229" height="80" rx="12" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<text x="929.5" y="679" font-size="21" font-weight="700" fill="#54449b" text-anchor="middle">times (시작, 끝)</text>
+<text x="929.5" y="710" font-size="20" font-weight="600" fill="#153641" text-anchor="middle">1 × 19 × 2</text>
+<path d="M76 687H51V2016H68" stroke="#235e98" stroke-width="2.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M65 2009v14l11 -7Z" fill="#235e98"/>
+<path d="M426 728V761" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M419 757h14l-7 11Z" fill="#006c65"/>
+<path d="M686 728V746H1068V1139H560" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M929 728V746" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="929" cy="746" r="4.5" fill="#54449b"/>
+<!-- One token per completed window in each of six frequency bands -->
+<rect x="76" y="769" width="968" height="339" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="101" y="788" width="68" height="33" rx="8" fill="#d9f4ed" stroke="none" stroke-width="1.6"/>
+<text x="135" y="811" font-size="19" font-weight="700" fill="#006c65" text-anchor="middle">P43</text>
+<text x="183" y="814" font-size="25" font-weight="700" fill="#153641" text-anchor="start">6개 주파수 대역</text>
+<text x="1019" y="813" font-size="20" font-weight="600" fill="#006c65" text-anchor="end">Hann 창  ·  푸리에 투영</text>
+<text x="101" y="851" font-size="18" font-weight="600" fill="#3d5964" text-anchor="start">주파수 범위 (Hz)</text>
+<text x="595" y="851" font-size="18" font-weight="600" fill="#3d5964" text-anchor="middle">8초 동안 완성된 관측 구간</text>
+<text x="1019" y="851" font-size="18" font-weight="600" fill="#3d5964" text-anchor="end">대역별 구간 길이 × 개수</text>
+<text x="101" y="888" font-size="21" font-weight="700" fill="#153641" text-anchor="start">1–2    /    2–4    /    4–8</text>
+<path d="M403 881h384" stroke="#006c65" stroke-width="19" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="44 4" style="stroke-linecap:butt"/>
+<text x="1019" y="888" font-size="20" font-weight="700" fill="#006c65" text-anchor="end">1 s × 8</text>
+<text x="101" y="928" font-size="21" font-weight="700" fill="#153641" text-anchor="start">8–16    /    16–32</text>
+<path d="M403 921h384" stroke="#226ead" stroke-width="19" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="20 4" style="stroke-linecap:butt"/>
+<text x="1019" y="928" font-size="20" font-weight="700" fill="#226ead" text-anchor="end">500 ms × 16</text>
+<text x="101" y="968" font-size="21" font-weight="700" fill="#153641" text-anchor="start">32–208</text>
+<path d="M403 961h384" stroke="#54449b" stroke-width="19" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4.2 1.8" style="stroke-linecap:butt"/>
+<text x="1019" y="968" font-size="20" font-weight="700" fill="#54449b" text-anchor="end">125 ms × 64</text>
+<path d="M101 989H1019" stroke="#d1e1e1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="560" y="1023" font-size="21" font-weight="600" fill="#153641" text-anchor="middle">로그 파워 6개  +  포화 마스크 평균 6개  +  학습된 대역 특징 4개</text>
+<text x="560" y="1058" font-size="21" font-weight="700" fill="#006c65" text-anchor="middle">선형층 16 → SiLU → GRU 16  ·  가중치는 공유하고 대역별 상태는 따로 유지</text>
+<text x="560" y="1088" font-size="18" font-weight="400" fill="#3d5964" text-anchor="middle">P52는 각 보행 주기가 끝나는 시점까지 완성된 관측 구간만 사용</text>
+<!-- Per-stride estimates and the two independent four-second encodings -->
+<path d="M560 1109V1139H311" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="560" cy="1139" r="4.5" fill="#006c65"/>
+<circle cx="809" cy="1139" r="4.5" fill="#54449b"/>
+<path d="M311 1139V1158" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M304 1154h14l-7 11Z" fill="#006c65"/>
+<path d="M809 1139V1158" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M802 1154h14l-7 11Z" fill="#54449b"/>
+<rect x="76" y="1166" width="470" height="232" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="574" y="1166" width="470" height="232" rx="16" fill="#ffffff" stroke="#b9ced1" stroke-width="1.6"/>
+<rect x="99" y="1183" width="68" height="33" rx="8" fill="#d9f4ed" stroke="none" stroke-width="1.6"/>
+<text x="133" y="1206" font-size="19" font-weight="700" fill="#006c65" text-anchor="middle">P52</text>
+<text x="181" y="1209" font-size="25" font-weight="700" fill="#153641" text-anchor="start">보행 주기별 속도</text>
+<rect x="597" y="1183" width="68" height="33" rx="8" fill="#ede9fc" stroke="none" stroke-width="1.6"/>
+<text x="631" y="1206" font-size="19" font-weight="700" fill="#54449b" text-anchor="middle">P57</text>
+<text x="679" y="1209" font-size="25" font-weight="700" fill="#153641" text-anchor="start">전반과 후반의 속도 변화</text>
+<text x="100" y="1246" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">주기 특징 13개 + 케이던스 → 입력 14개</text>
+<text x="100" y="1277" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">14 → 24  ·  관측된 대역에 어텐션 적용</text>
+<text x="100" y="1308" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">FiLM → 16  ·  보행 거리 보정값 Δs 추정</text>
+<text x="100" y="1343" font-size="21" font-weight="700" fill="#006c65" text-anchor="start">v = 3.6 × (보행 거리 + Δs) / 주기 시간</text>
+<text x="100" y="1375" font-size="20" font-weight="700" fill="#006c65" text-anchor="start">불확실성 σ  ·  0.15~2.0 km/h</text>
+<text x="598" y="1246" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">후반 4초를 처리하기 전에 GRU 상태 초기화</text>
+<text x="598" y="1277" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">각 4초 구간에 대역 토큰 6개 + 주기 토큰 1개</text>
+<text x="598" y="1308" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">전반과 후반 사이에 양방향 교차 어텐션 적용</text>
+<text x="598" y="1343" font-size="21" font-weight="700" fill="#54449b" text-anchor="start">공유 출력층  ·  224 → 32 → 16 → 2</text>
+<text x="598" y="1375" font-size="20" font-weight="700" fill="#54449b" text-anchor="start">속도 변화량 d  ·  변화 확률 p</text>
+<path d="M311 1399V1428" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M304 1424h14l-7 11Z" fill="#006c65"/>
+<path d="M809 1399V1428" stroke="#54449b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M802 1424h14l-7 11Z" fill="#54449b"/>
+<!-- Eligibility for trend estimation -->
+<rect x="76" y="1436" width="968" height="88" rx="16" fill="#102f39" stroke="none" stroke-width="1.6"/>
+<text x="560" y="1473" font-size="23" font-weight="700" fill="#ffffff" text-anchor="middle">전반 4초와 후반 4초에 완전한 보행 주기가 각각 1개 이상이고 총 5개 이상인가?</text>
+<text x="560" y="1504" font-size="19" font-weight="400" fill="#c5e7e6" text-anchor="middle">4초 경계를 가로지르는 주기는 개수와 추세 계산에서 제외</text>
+<path d="M353 1525V1568" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M346 1564h14l-7 11Z" fill="#006c65"/>
+<path d="M848 1525V1568" stroke="#924b0b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M841 1564h14l-7 11Z" fill="#924b0b"/>
+<text x="368" y="1555" font-size="19" font-weight="700" fill="#006c65" text-anchor="start">예</text>
+<text x="863" y="1555" font-size="19" font-weight="700" fill="#924b0b" text-anchor="start">아니요</text>
+<!-- Posterior over a steady state and two types of ramps at each eligible onset -->
+<rect x="76" y="1576" width="554" height="319" rx="16" fill="#ffffff" stroke="#74b7ab" stroke-width="1.6"/>
+<rect x="99" y="1593" width="68" height="33" rx="8" fill="#d9f4ed" stroke="none" stroke-width="1.6"/>
+<text x="133" y="1616" font-size="19" font-weight="700" fill="#006c65" text-anchor="middle">P66</text>
+<text x="181" y="1619" font-size="25" font-weight="700" fill="#153641" text-anchor="start">속도 추세 추정</text>
+<text x="100" y="1655" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">보행 주기 중점을 변화 시작 후보로 설정</text>
+<text x="100" y="1683" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">마지막 중점은 제외하고 선형 변화와 2초 후 정속을 비교</text>
+<text x="100" y="1711" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">주기 시간 / σ²로 가중  ·  t₄ 분포로 가중치 1회 갱신</text>
+<text x="100" y="1739" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">회귀 특징 9개 + P57 기반 특징 4개 → 16 (SiLU) → 1</text>
+<text x="100" y="1767" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">점수 = 로그 사전 오즈 + 로그 베이즈 인자</text>
+<text x="100" y="1795" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">+ 8 × tanh(신경망 출력)</text>
+<text x="100" y="1829" font-size="20" font-weight="600" fill="#006c65" text-anchor="start">정속·변화 후보의 사후확률로 보정량을 가중합 → R</text>
+<rect x="94" y="1853" width="518" height="31" rx="7" fill="#e1f5ef" stroke="none" stroke-width="1.6"/>
+<text x="353" y="1876" font-size="20" font-weight="700" fill="#006c65" text-anchor="middle">1 − P(정속) ≥ 0.5 → limit(R)</text>
+<!-- Fallback uses the signed change and probability from P57 -->
+<rect x="652" y="1576" width="392" height="319" rx="16" fill="#fffbf3" stroke="#d8b78e" stroke-width="1.6"/>
+<rect x="674" y="1593" width="68" height="33" rx="8" fill="#f9e8ce" stroke="none" stroke-width="1.6"/>
+<text x="708" y="1616" font-size="19" font-weight="700" fill="#924b0b" text-anchor="middle">P57</text>
+<text x="756" y="1619" font-size="25" font-weight="700" fill="#153641" text-anchor="start">주기 부족 시 보정</text>
+<text x="675" y="1655" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">전반과 후반을 비교한 d와 p 사용</text>
+<text x="675" y="1700" font-size="21" font-weight="700" fill="#924b0b" text-anchor="start">|d| ≥ 0.3 km/h  이고  p &gt; 0.5</text>
+<text x="675" y="1744" font-size="20" font-weight="400" fill="#3d5964" text-anchor="start">변화 확률에 따라 보정 강도 조절</text>
+<text x="675" y="1779" font-size="21" font-weight="700" fill="#924b0b" text-anchor="start">gain = 2p − 1</text>
+<text x="675" y="1829" font-size="19" font-weight="600" fill="#924b0b" text-anchor="start">변화량을 제한한 뒤 강도 적용</text>
+<rect x="670" y="1853" width="356" height="31" rx="7" fill="#faecd6" stroke="none" stroke-width="1.6"/>
+<text x="848" y="1876" font-size="20" font-weight="700" fill="#924b0b" text-anchor="middle">gain × limit(0.75 × d)</text>
+<path d="M353 1896V1932" stroke="#006c65" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M346 1928h14l-7 11Z" fill="#006c65"/>
+<path d="M848 1896V1932" stroke="#924b0b" stroke-width="2.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M841 1928h14l-7 11Z" fill="#924b0b"/>
+<!-- Both paths use the same directional limit based on B and L -->
+<rect x="76" y="1940" width="968" height="142" rx="16" fill="#102f39" stroke="none" stroke-width="1.6"/>
+<text x="560" y="1986" font-size="31" font-weight="700" fill="#98f1d8" text-anchor="middle">최종 속도  =  B + 보정값   (km/h)</text>
+<text x="560" y="2026" font-size="21" font-weight="600" fill="#ffffff" text-anchor="middle">limit(x)는 L 방향으로만 최대 0.8 km/h 보정하며 L을 지나치지 않도록 제한</text>
+<text x="560" y="2059" font-size="19" font-weight="400" fill="#c5e7e6" text-anchor="middle">선택한 경로의 임계 조건을 충족하지 못하거나 방향이 L과 반대이면 B를 그대로 출력</text>
+</g>
+</svg>

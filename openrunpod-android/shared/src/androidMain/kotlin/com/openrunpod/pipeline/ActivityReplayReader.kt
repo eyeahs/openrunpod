@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import com.openrunpod.algo.AccelCalibration
 import com.openrunpod.algo.StrideEstimator
 import com.openrunpod.data.IMU_SPEED_TRAINING_SOURCE
@@ -81,7 +83,7 @@ internal object ActivityReplayReader {
         } else {
             training.forEachSample { index, axes, dt, gap -> consume(index, axes, dt, elapsed + dt, gap) }
         }
-        require(elapsed > 0) { "재생할 원시 IMU 샘플이 없습니다." }
+        require(elapsed > 0) { localized("재생할 원시 IMU 샘플이 없습니다.", "No raw IMU samples to replay.") }
         val duration = maxOf(elapsed, (metaNumber("recording_duration_ms") ?: 0.0) / 1000)
         val targets = File(dir, WORKOUT_TARGETS).takeIf { it.isFile }?.useLines { lines ->
             lines.mapNotNull { line ->
@@ -105,21 +107,21 @@ internal object ActivityReplayReader {
                 reference?.takeIf { targets.isEmpty() }?.let { label ->
                     speeds.map { abs(it - label) }.average().takeIf(Double::isFinite)
                 },
-                "이 기록에서 속도를 산출하지 못했습니다.".takeIf { speeds.isEmpty() },
+                localized("이 기록에서 속도를 산출하지 못했습니다.", "Could not estimate speed for this recording.").takeIf { speeds.isEmpty() },
                 if (withGrade) ImuMetricPrediction(grade, null) else null,
             )
         }
-        val angleDetail = if (recordedAngle == null) "기본 벨트 각도 기록이 없어 0°를 사용합니다." else
-            "기록의 기본 벨트 각도를 사용합니다."
-        val trainingDetail = if (training != null) " 앱에 포함된 모델로 재생하며, 별도 검증 점수는 아닙니다." else ""
+        val angleDetail = if (recordedAngle == null) localized("기본 벨트 각도 기록이 없어 0°를 사용합니다.", "No base belt angle was recorded. Using 0°.") else
+            localized("기록의 기본 벨트 각도를 사용합니다.", "Using the recorded base belt angle.")
+        val trainingDetail = if (training != null) localized(" 앱에 포함된 모델로 재생하며, 별도 검증 점수는 아닙니다.", " This replay uses the current model and is separate from validation.") else ""
         val temporalSeries = series(
-            "P66 속도 · E23-B4 경사",
-            "실시간과 같은 모델로 다시 계산합니다. $angleDetail$trainingDetail",
+            localized("P66 속도 · E23-B4 경사", "P66 speed · E23-B4 grade"),
+            localized("실시간과 같은 모델로 다시 계산합니다. $angleDetail$trainingDetail", "Recomputed with the live model. $angleDetail$trainingDetail"),
             temporalPoints, withGrade = true,
         )
         val series = listOf(
             if (mambaE23 == null) {
-                temporalSeries.copy(unavailableReason = "P66 속도 · E23-B4 경사를 불러오지 못했습니다.")
+                temporalSeries.copy(unavailableReason = localized("P66 속도 · E23-B4 경사를 불러오지 못했습니다.", "Could not load P66 speed and E23-B4 grade."))
             } else temporalSeries,
         )
         return TrainingSpeedReplay(
@@ -134,14 +136,14 @@ internal object ActivityReplayReader {
         onPacket: (Long) -> Unit = {},
         consume: (Long, ShortArray, Double, Double, Boolean) -> Unit,
     ) {
-        require(SessionReplay.meta(dir, "unsupported_odr_hz") == null) { "800Hz대 IMU 기록만 지원합니다." }
+        require(SessionReplay.meta(dir, "unsupported_odr_hz") == null) { localized("800Hz대 IMU 기록만 지원합니다.", "Use IMU recordings at 750–920 Hz.") }
         val timing = File(dir, "packet_timing.csv")
         File(dir, "raw.csv").bufferedReader().use { raw ->
-            require(raw.readLine() == "idx,gx,gy,gz,ax,ay,az") { "원시 IMU 파일 형식이 올바르지 않습니다." }
+            require(raw.readLine() == "idx,gx,gy,gz,ax,ay,az") { localized("원시 IMU 파일 형식이 올바르지 않습니다.", "Invalid raw IMU file.") }
             val axes = ShortArray(6)
             fun parse(line: String): Long {
                 val fields = line.split(',')
-                require(fields.size == 7) { "원시 IMU 샘플 형식이 올바르지 않습니다." }
+                require(fields.size == 7) { localized("원시 IMU 샘플 형식이 올바르지 않습니다.", "Invalid raw IMU sample.") }
                 for (axis in axes.indices) axes[axis] = fields[axis + 1].toShort()
                 return fields[0].toLong()
             }
@@ -157,15 +159,15 @@ internal object ActivityReplayReader {
                         val end = endField.toDouble() / 1000
                         val dt = dtField.toDouble() / 1000
                         require(count in 1..1024 && end.isFinite() && PodProtocol.supportsSourceInterval(dt)) {
-                            "800Hz대 IMU 패킷 시간 정보가 필요합니다."
+                            localized("800Hz대 IMU 패킷 시간 정보가 필요합니다.", "Packet timing data at 750–920 Hz is required.")
                         }
                         onPacket(endField.toDouble().toLong())
                         val start = end - count * dt
                         val gap = gapField.toBooleanStrict() || previous?.let { first != it + 1 || abs(start - lastEnd) > 0.25 } == true
                         var firstSample = true
                         repeat(count) { offset ->
-                            val index = parse(requireNotNull(raw.readLine()) { "원시 IMU 샘플과 시간 정보가 일치하지 않습니다." })
-                            require(index == first + offset) { "원시 IMU 샘플과 시간 정보가 일치하지 않습니다." }
+                            val index = parse(requireNotNull(raw.readLine()) { localized("원시 IMU 샘플과 시간 정보가 일치하지 않습니다.", "Raw IMU samples and timestamps do not match.") })
+                            require(index == first + offset) { localized("원시 IMU 샘플과 시간 정보가 일치하지 않습니다.", "Raw IMU samples and timestamps do not match.") }
                             val seconds = start + (offset + 1) * dt
                             if (seconds >= 0) {
                                 consume(index, axes, dt, maxOf(lastEnd, seconds), gap && firstSample)
@@ -176,7 +178,7 @@ internal object ActivityReplayReader {
                         lastEnd = maxOf(lastEnd, end)
                     }
                 }
-                require(raw.readLine() == null) { "원시 IMU 샘플과 시간 정보가 일치하지 않습니다." }
+                require(raw.readLine() == null) { localized("원시 IMU 샘플과 시간 정보가 일치하지 않습니다.", "Raw IMU samples and timestamps do not match.") }
             } else {
                 val overruns = ArrayDeque<Long>()
                 val dt = SessionReplay.estimateOdr(dir) { overruns.addLast(it) }.dt

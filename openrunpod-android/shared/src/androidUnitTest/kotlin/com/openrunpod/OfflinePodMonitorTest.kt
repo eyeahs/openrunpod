@@ -22,10 +22,10 @@ class OfflinePodMonitorTest {
     @Test
     fun replayRecordedMotion() {
         val path = System.getProperty("openrunpod.session").orEmpty()
-        assumeTrue("세션 경로 없음 (-Psession=...)", path.isNotBlank())
+        assumeTrue("Supply a session path with -Psession=...", path.isNotBlank())
         val dir = File(path)
         val raw = File(dir, "raw.csv")
-        require(raw.isFile) { "raw.csv 없음: ${dir.absolutePath}" }
+        require(raw.isFile) { "Missing raw.csv: ${dir.absolutePath}" }
         val calibration = SessionReplay.readMetaAccelCal(dir) ?: AccelCalibration.IDENTITY
         val odrHz = SessionReplay.run(dir, calibration, writeCsv = false).odrHz
         val dt = 1.0 / odrHz
@@ -72,7 +72,7 @@ class OfflinePodMonitorTest {
                 }
             }
         }
-        require(count > 0) { "raw.csv에 IMU 샘플이 없습니다." }
-        println("모니터링 리플레이 ${count}개 샘플, ${odrHz} Hz, 입력 단절 ${discontinuityCount}건 → $output")
+        require(count > 0) { "No IMU samples found in raw.csv." }
+        println("Monitor replay ${count} samples, ${odrHz} Hz, input gaps ${discontinuityCount} → $output")
     }
 }

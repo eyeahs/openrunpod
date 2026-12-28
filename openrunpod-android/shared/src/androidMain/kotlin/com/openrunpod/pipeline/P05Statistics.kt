@@ -1,5 +1,7 @@
 package com.openrunpod.pipeline
 
+import com.openrunpod.ui.localized
+
 import org.json.JSONObject
 import kotlin.math.sqrt
 
@@ -33,7 +35,7 @@ internal object P05Statistics {
 
     fun write(rows: List<P05Features>, stats: FloatArray, offsets: JSONObject) {
         val valid = rows.filter { it.support[0] == 1f && it.quality[0] >= 2 }
-        require(valid.isNotEmpty()) { "P24 학습에 유효한 두 주기 이상의 기록이 필요합니다." }
+        require(valid.isNotEmpty()) { localized("P24 학습에 유효한 두 주기 이상의 기록이 필요합니다.", "P24 training requires at least two valid cycles.") }
         val cycles = valid.asSequence().flatMap { row ->
             (0 until row.quality[0].toInt()).asSequence().map {
                 val first = it * P05Features.CYCLE_SIZE

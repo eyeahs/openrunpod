@@ -7,7 +7,7 @@ data class HeartRateReading(
     val sensorContact: Boolean? = null,
 )
 
-/** 그래프는 최근 2분만 유지한다. null BPM은 연결 끊김/접촉 불량 구간이다. */
+/** Keep two minutes of chart history. A null BPM indicates a disconnect or poor contact. */
 class HeartRateHistory {
     var snapshot: List<HeartRateReading> = emptyList()
         private set

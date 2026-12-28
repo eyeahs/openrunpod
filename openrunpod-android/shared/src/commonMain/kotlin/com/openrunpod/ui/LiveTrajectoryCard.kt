@@ -43,17 +43,18 @@ internal fun LiveTrajectoryCard(trajectories: List<StrideTrajectory>, bounds: St
     val latest = MaterialTheme.colorScheme.primary
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val stepUnit = if (trajectories.size == 1) "step" else "steps"
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("발 궤적", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("최근 ${trajectories.size}걸음", style = MaterialTheme.typography.labelMedium)
+                Text(localized("발 궤적", "Foot path"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(localized("최근 ${trajectories.size}걸음", "Last ${trajectories.size} $stepUnit"), style = MaterialTheme.typography.labelMedium)
                 TipPopup(
-                    title = "발 궤적",
-                    text = "벨트 기준 옆면에서 본 추정 궤적입니다. 걸음이 확정되면 각 걸음의 전진 방향을 " +
-                        "맞춰서 표시합니다. 원점은 고정되고, 최신 궤적은 강조색으로 표시됩니다.",
+                    title = localized("발 궤적", "Foot path"),
+                    text = localized("벨트 기준 옆면에서 본 추정 궤적입니다. 걸음이 확정되면 각 걸음의 전진 방향을 ", "Estimated side view relative to the belt. Each confirmed step is aligned in the forward direction. ") +
+                        localized("맞춰서 표시합니다. 원점은 고정되고, 최신 궤적은 강조색으로 표시됩니다.", "The origin stays fixed and the latest path is highlighted."),
                 )
             }
             Canvas(
@@ -62,7 +63,7 @@ internal fun LiveTrajectoryCard(trajectories: List<StrideTrajectory>, bounds: St
                     .height(140.dp)
                     .background(plot)
                     .clipToBounds()
-                    .semantics { contentDescription = "최근 ${trajectories.size}걸음의 발 추정 궤적. 최신 걸음은 강조색." },
+                    .semantics { contentDescription = localized("최근 ${trajectories.size}걸음의 발 추정 궤적. 최신 걸음은 강조색.", "Estimated foot paths for the last ${trajectories.size} $stepUnit. Latest step highlighted.") },
             ) {
                 val padding = 12.dp.toPx()
                 val width = size.width - 2 * padding
@@ -114,11 +115,11 @@ internal fun LiveTrajectoryCard(trajectories: List<StrideTrajectory>, bounds: St
                     ?.let { drawCircle(latest, 4.dp.toPx(), project(it.x, it.z)) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatUs("전진 %.0f~%.0f cm", minX * 100, maxX * 100), style = MaterialTheme.typography.labelSmall)
-                Text(formatUs("높이 %.0f~%.0f cm", minZ * 100, maxZ * 100), style = MaterialTheme.typography.labelSmall)
+                Text(formatUs(localized("전진 %.0f~%.0f cm", "Forward %.0f–%.0f cm"), minX * 100, maxX * 100), style = MaterialTheme.typography.labelSmall)
+                Text(formatUs(localized("높이 %.0f~%.0f cm", "Height %.0f–%.0f cm"), minZ * 100, maxZ * 100), style = MaterialTheme.typography.labelSmall)
             }
             if (trajectories.isEmpty()) {
-                Text("걸음을 감지하면 표시됩니다.", style = MaterialTheme.typography.bodySmall)
+                Text(localized("걸음을 감지하면 표시됩니다.", "Appears when steps are detected."), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

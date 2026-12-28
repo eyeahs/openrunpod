@@ -3,9 +3,9 @@ package com.openrunpod.algo
 import com.openrunpod.protocol.PodProtocol
 
 /**
- * IMU 실제 ODR 추정.
- * 패킷의 (syncSampleIndex, syncTimeUs) 쌍을 최소제곱 직선으로 맞춰 샘플당 시간을 구한다.
- * IMU 내부 발진기는 공칭 833 Hz에서 수 % 벗어날 수 있고, 이 오차는 속도에 그대로 곱해진다.
+ * Estimate the actual IMU output data rate.
+ * Fit a least-squares line to packet (syncSampleIndex, syncTimeUs) pairs to estimate time per sample.
+ * The IMU oscillator can drift several percent from 833 Hz, scaling the speed estimate proportionally.
  */
 class OdrEstimator(
     private val initialHz: Double = PodProtocol.NOMINAL_ODR_HZ,
@@ -30,7 +30,7 @@ class OdrEstimator(
     val unsupportedRate: Double? get() = measuredHz?.takeUnless(PodProtocol::supportsSourceOdr)
     val isConverged: Boolean get() = spanSec >= MIN_SPAN_SEC && measuredHz?.let(PodProtocol::supportsSourceOdr) == true
 
-    /** 기기 재부팅 등으로 인덱스/시계가 리셋됐을 때. 마지막 추정값은 유지 */
+    /** Reset after a clock or index restart, e.g. a reboot. Keep the last estimate. */
     fun reset() {
         lastRawT = -1
         tOffset = 0
@@ -55,7 +55,7 @@ class OdrEstimator(
             idx0 = syncIndex
             t0 = t
         }
-        // 큰 값끼리의 제곱합 정밀도 문제를 피하려고 첫 점 기준 상대값 사용
+        // Subtract the first point to preserve precision when squaring large values.
         val x = (syncIndex - idx0).toDouble()
         val y = (t - t0) / 1e6
         n++

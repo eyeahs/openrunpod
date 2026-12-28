@@ -2,7 +2,7 @@ package com.openrunpod.data
 
 import com.openrunpod.platform.formatUs
 
-/** 한 발의 주기 기준 stride. step length는 양발 대칭을 가정한 stride/2 추정값이다. */
+/** A stride covers one cycle of one foot. Estimate step length as half a stride assuming symmetry. */
 data class RunningSample(
     val elapsedMs: Long,
     val durationSec: Double,

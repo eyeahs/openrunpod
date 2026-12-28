@@ -14,7 +14,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Random
 
-/** 알고리즘 기본 동작 (합성 데이터: [Sim]) */
+/** Basic algorithm tests using synthetic data from [Sim]. */
 class AlgorithmTest {
     private fun simulate(
         speedMps: Double,
@@ -39,7 +39,7 @@ class AlgorithmTest {
         val trueHz = 863.1
         var idx = 0L
         while (idx < trueHz * 60) {
-            val tUs = ((idx / trueHz) * 1e6).toLong() + 4_294_000_000L // wrap 포함
+            val tUs = ((idx / trueHz) * 1e6).toLong() + 4_294_000_000L // Includes wraparound
             est.add(idx, tUs and 0xFFFFFFFFL)
             idx += 20
         }
@@ -66,7 +66,7 @@ class AlgorithmTest {
 
     @Test
     fun trainerLearnsScaleError() {
-        // ZUPT가 3% 과대 측정하는 상황을 만들고 보정이 이를 잡는지 확인
+        // Simulate a 3% ZUPT overestimate and verify that calibration corrects it.
         val data = ArrayList<LabeledStride>()
         for (session in 0 until 3) {
             for (kmh in listOf(9.0, 12.0, 15.0)) {

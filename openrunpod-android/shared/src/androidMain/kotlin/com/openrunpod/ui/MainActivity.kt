@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // 트레드밀 콘솔에서 측정값을 보기 편하도록 화면을 켜둔다. 백그라운드 실행은 서비스가 담당한다.
+        // Keep the screen awake for treadmill use. The service handles background processing.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (savedInstanceState == null && mainViewModel.handleIntervalsCallback(intent.dataString)) {
             intervalsNavigationRequest++
