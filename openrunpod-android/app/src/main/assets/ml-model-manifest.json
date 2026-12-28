@@ -1,0 +1,46 @@
+{
+  "schema": 6,
+  "speed_model": "P66",
+  "speed_inputs": {
+    "imu": [
+      1,
+      8,
+      12,
+      416
+    ],
+    "cycles": [
+      1,
+      19,
+      13
+    ],
+    "quality": [
+      1,
+      10
+    ],
+    "context": [
+      1,
+      24
+    ],
+    "support": [
+      1,
+      20
+    ]
+  },
+  "grade_model": "E23-B4",
+  "asset_sha256": {
+    "mamba-speed.onnx": "c8fe33934d47d97c6313c44d50df78d579a63439c5d37a01f994a68377efe645",
+    "mamba-speed-check.bin": "03fbbc0660a85494c28f39421341e2200fcc1a8d7b80dc11155d81f12ee7e7ce",
+    "e23-b4-grade.onnx": "c071aa15476577ed29d4cbdcbf828fdc5b6e62340c4317b630c7a6d2d87b3d88",
+    "e23-b4-grade-check.bin": "a6bfdf604460d8e7d49cfc99debdef6b267f9c6cf410330cd209f5a7165b791f",
+    "p66.onnx": "b6562340b2782d6031c8cd4f01f022c041285db574e4259bfca6ba42ead8602d"
+  },
+  "total_windows": 960,
+  "assets": {
+    "mamba-speed.onnx": 1763557,
+    "mamba-speed-check.bin": 321904,
+    "e23-b4-grade.onnx": 181235,
+    "e23-b4-grade-check.bin": 319920,
+    "p66.onnx": 255386
+  },
+  "speed_correction": "p66.onnx"
+}

@@ -1,0 +1,70 @@
+{
+  "revision": 4,
+  "base_hashes": {
+    "mamba-speed.onnx": "c8fe33934d47d97c6313c44d50df78d579a63439c5d37a01f994a68377efe645",
+    "mamba-speed-check.bin": "03fbbc0660a85494c28f39421341e2200fcc1a8d7b80dc11155d81f12ee7e7ce",
+    "e23-b4-grade.onnx": "c071aa15476577ed29d4cbdcbf828fdc5b6e62340c4317b630c7a6d2d87b3d88",
+    "e23-b4-grade-check.bin": "a6bfdf604460d8e7d49cfc99debdef6b267f9c6cf410330cd209f5a7165b791f",
+    "p66.onnx": "b6562340b2782d6031c8cd4f01f022c041285db574e4259bfca6ba42ead8602d"
+  },
+  "grade": {
+    "parameters": {
+      "offset": 941697,
+      "count": 30201
+    },
+    "statistics": {
+      "offset": 1062523,
+      "count": 104
+    }
+  },
+  "speed": {
+    "parameters": {
+      "offset": 6525625,
+      "count": 112931
+    },
+    "statistics": {
+      "offset": 6977372,
+      "count": 550
+    },
+    "normalization": {
+      "tcn.normalize.mean": 260,
+      "tcn.normalize.scale": 273,
+      "tcn.normalize.active": 286,
+      "gate.normalize.mean": 299,
+      "gate.normalize.scale": 309,
+      "gate.normalize.active": 319,
+      "context_norm.mean": 329,
+      "context_norm.scale": 353,
+      "context_norm.active": 377,
+      "ridge.coefficient": 401,
+      "ridge.normalize.mean": 415,
+      "ridge.normalize.scale": 428,
+      "ridge.normalize.active": 441,
+      "blend.norm.mean": 457,
+      "blend.norm.scale": 470,
+      "blend.norm.active": 483,
+      "detector.0.mean": 496,
+      "detector.0.scale": 514,
+      "detector.0.active": 532
+    },
+    "detector_parameters": {
+      "detector.1.weight": {
+        "offset": 112610,
+        "count": 288
+      },
+      "detector.1.bias": {
+        "offset": 112898,
+        "count": 16
+      },
+      "detector.3.weight": {
+        "offset": 112914,
+        "count": 16
+      },
+      "detector.3.bias": {
+        "offset": 112930,
+        "count": 1
+      }
+    }
+  },
+  "id": "f61c750418f1d046a565d50488e5b0be279eaf37daf9f4a14a06a212577bb5e4"
+}

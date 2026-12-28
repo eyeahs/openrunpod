@@ -1,0 +1,10 @@
+# arduino-cli 빌드 프로필: 코어 버전을 고정해서 언제 빌드해도 같은 결과가 나오게 한다.
+#   arduino-cli compile --profile xiao
+profiles:
+  xiao:
+    fqbn: Seeeduino:nrf52:xiaonRF52840Sense
+    platforms:
+      - platform: Seeeduino:nrf52 (1.1.13)
+        platform_index_url: https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
+
+default_profile: xiao

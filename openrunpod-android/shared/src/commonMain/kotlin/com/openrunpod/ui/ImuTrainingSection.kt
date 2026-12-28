@@ -1,0 +1,192 @@
+package com.openrunpod.ui
+
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.openrunpod.data.TrainingFoot
+import com.openrunpod.ml.RawSpeedCase
+import com.openrunpod.ml.MAX_EXERCISE_SPEED_KMH
+import kotlin.math.roundToInt
+import com.openrunpod.pipeline.ImuTrainingState
+import com.openrunpod.pipeline.TreadmillProgramStep
+import com.openrunpod.pipeline.adaptiveWarmup
+import com.openrunpod.pipeline.adaptiveWarmupMinutes
+import com.openrunpod.pipeline.walkingMinutes
+import com.openrunpod.pipeline.warmupObservations
+import com.openrunpod.pipeline.TreadmillCapture
+import com.openrunpod.pipeline.TreadmillGait
+import kotlinx.coroutines.delay
+import com.openrunpod.platform.localArchiveDate
+
+@Composable
+internal fun ImuTrainingSection(vm: MainViewModel, walking: Boolean) {
+    val state by vm.imuTraining.collectAsStateWithLifecycle()
+    val pod by vm.podConnection.collectAsStateWithLifecycle()
+    val live by vm.live.collectAsStateWithLifecycle()
+    val runningProgram by vm.programRunning.collectAsStateWithLifecycle()
+    val canStart = pod.connected && live.unsupportedOdrHz == null && !state.busy && !runningProgram && live.workoutRawSession == null
+    TreadmillProgram(vm, state, canStart, runningProgram, walking)
+    if (!pod.connected) Text("포드를 연결하면 학습을 시작할 수 있습니다.")
+    if (state.message.isNotEmpty()) Text(state.message)
+}
+
+@Composable
+private fun TrainingFootSelector(foot: TrainingFoot, enabled: Boolean, onSelect: (TrainingFoot) -> Unit) {
+    Row(
+        Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("장착 발")
+        TrainingFoot.entries.forEach { option ->
+            FilterChip(selected = foot == option, enabled = enabled, onClick = { onSelect(option) }, label = { Text(option.label) })
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun TreadmillProgram(vm: MainViewModel, state: ImuTrainingState, canStart: Boolean, running: Boolean, walking: Boolean) {
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
+    LaunchedEffect(state.activeCase, running) { vm.refreshSessions() }
+    var foot by rememberSaveable { mutableStateOf(TrainingFoot.Left) }
+    val archiveDate by produceState(localArchiveDate()) {
+        while (true) {
+            value = localArchiveDate()
+            delay(15_000)
+        }
+    }
+    val durations = if (walking) walkingMinutes else adaptiveWarmupMinutes
+    var minutes by rememberSaveable(walking) { mutableStateOf(12) }
+    var easy by rememberSaveable { mutableStateOf(true) }
+    var includeFast by rememberSaveable(walking) { mutableStateOf(false) }
+    var strideSpeedText by rememberSaveable { mutableStateOf("") }
+    val customStrideSpeed = strideSpeedText.trim().replace(',', '.').toDoubleOrNull()
+        ?.takeIf { it in 6.0..MAX_EXERCISE_SPEED_KMH }
+        ?.let { (it * 10).roundToInt() }
+    val validStrideSpeed = !includeFast || strideSpeedText.isBlank() || customStrideSpeed != null
+    val observations = remember(sessions.items, walking) {
+        val records = if (walking) sessions.items.filter { it.trainingGait == TreadmillGait.Walking.title } else sessions.items
+        warmupObservations(records)
+    }
+    val plan = remember(walking, minutes, easy, archiveDate, observations, includeFast, customStrideSpeed) {
+        val stages = adaptiveWarmup(minutes, easy, archiveDate.toInt(), observations, customStrideSpeed.takeIf { includeFast }, walkingOnly = walking)
+        if (walking) return@remember stages
+        stages.mapIndexed { index, item ->
+            if (index == stages.lastIndex - 1 && !includeFast) item.copy(setting = stages[index - 1].setting) else item
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (duration in durations) {
+            FilterChip(selected = minutes == duration, onClick = { minutes = duration },
+                enabled = !running, label = { Text("${duration}분") })
+        }
+    }
+    val openProgram = rememberTreadmillProgramLauncher()
+    Button(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        enabled = running || (sessions.loaded && canStart && !state.busy && validStrideSpeed),
+        onClick = {
+            if (running) {
+                vm.requestTreadmillProgramStop()
+                openProgram()
+            } else {
+                vm.startTreadmillProgram(plan.mapIndexed { index, step ->
+                    TreadmillProgramStep(RawSpeedCase(step.setting.gradeTenths / 10.0, step.setting.speedTenths / 10.0),
+                        durationSeconds = step.durationSeconds, walkingOnly = walking,
+                        isStride = includeFast && index == plan.lastIndex - 1)
+                }, foot, TreadmillCapture.Training)
+            }
+        },
+    ) { Text(if (running) "중단" else "시작") }
+    if (running) OutlinedButton(onClick = openProgram, modifier = Modifier.fillMaxWidth()) { Text("운동 화면 열기") }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!walking) {
+                ProgramOption("후반 스트라이드 실행", includeFast, enabled = !running) { includeFast = it }
+                Column(modifier = Modifier.padding(start = 24.dp)) {
+                    ProgramOption("완화 모드 · 켜면 13.6–13.9, 끄면 14.0–14.3 km/h",
+                        easy, enabled = includeFast && !running && strideSpeedText.isBlank()) { easy = it }
+                    OutlinedTextField(
+                        value = strideSpeedText,
+                        onValueChange = { strideSpeedText = it },
+                        label = { Text("스트라이드 속도 (km/h)") },
+                        placeholder = { Text("자동") },
+                        supportingText = {
+                            Text(if (!validStrideSpeed) "6.0–30.0 km/h를 입력하세요." else "비워 두면 자동 · 경사 0–1%")
+                        },
+                        enabled = includeFast && !running,
+                        isError = !validStrideSpeed,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            TrainingFootSelector(foot, !state.busy && !running) { foot = it }
+        }
+    }
+    if (!running) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("다음 학습 · 저장 기록 ${observations.size}건 반영 · ${minutes}분",
+                    style = MaterialTheme.typography.titleMedium)
+                plan.forEachIndexed { index, step ->
+                    val phase = when {
+                        walking || index != plan.lastIndex - 1 -> ""
+                        !includeFast -> " · 스트라이드 생략, 직전 속도 유지"
+                        customStrideSpeed != null -> " · 스트라이드, 직접 입력"
+                        easy -> " · 스트라이드, 완화"
+                        else -> " · 스트라이드, 일반"
+                    }
+                    val seconds = (step.startSeconds % 60).toString().padStart(2, '0')
+                    Text("${step.startSeconds / 60}:$seconds · ${step.durationSeconds}초 · ${step.setting.speedTenths / 10.0} km/h · ${step.setting.gradeTenths / 10.0}%$phase")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgramOption(text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Text(text)
+    }
+}
