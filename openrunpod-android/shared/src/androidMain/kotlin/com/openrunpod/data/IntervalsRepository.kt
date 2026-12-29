@@ -18,7 +18,7 @@ class IntervalsOAuthConfig(
     val clientSecret: String = BuildConfig.INTERVALS_CLIENT_SECRET,
     val redirectUri: String = BuildConfig.INTERVALS_REDIRECT_URI,
 ) {
-    val configured: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
+    val configured: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank() && redirectUri.isNotBlank()
 }
 
 private const val FILE = "intervals_upload.json"
@@ -128,7 +128,7 @@ class IntervalsRepository(
     }
 
     fun isCallback(url: String): Boolean =
-        runCatching {
+        supportsOAuth && runCatching {
             val actual = URI(url)
             val expected = URI(config.redirectUri)
             actual.scheme == expected.scheme && actual.host == expected.host && actual.path.orEmpty() == expected.path.orEmpty()

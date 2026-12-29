@@ -19,7 +19,9 @@ Kotlin Multiplatform의 타깃은 Android입니다.
 - `shared/src/androidMain`은 BLE, 휴대폰 센서, 백그라운드 서비스, 기록 저장 및 FIT 내보내기를 연결합니다.
 - `app` 모듈은 Android 매니페스트와 APK 패키징을 담당합니다.
 
-APK 빌드는 `./gradlew :app:assembleDebug`, 단위 테스트는 `./gradlew :shared:testDebugUnitTest`로 실행합니다.
+개인용 APK는 `./gradlew :app:assembleDebug`, 단위 테스트는 `./gradlew :shared:testDebugUnitTest`로 실행합니다.
+
+**공개 배포용 빌드**는 `./gradlew :shared:testReleaseUnitTest :app:assembleRelease`로 만듭니다. 개인 OAuth 설정이 있는 컴퓨터에서도 공개판에는 OAuth 인증정보와 브라우저 콜백이 포함되지 않습니다. 배포 전 `app/build/outputs/apk/release/app-release-unsigned.apk`에 릴리즈 키로 서명하세요. 서명 키는 저장소 밖에 보관하고 이후 업데이트에도 같은 키를 사용합니다. 개인용 디버그 APK는 배포하지 마세요.
 
 ## 포드 연결
 
@@ -111,14 +113,14 @@ P66은 주파수 대역별 GRU와 주기별 속도 추세를 이용합니다. 8�
 
 ## Intervals.icu 연결과 직접 업로드
 
-**기록 → 운동 결과 → 기록 관리 → Intervals.icu 업로드**를 누릅니다. 계정이 연결되어 있지 않으면 Intervals.icu 연결 화면에서 로그인한 뒤 기록으로 돌아와 업로드합니다.
-IntervalsGym의 OAuth 로그인/state 검증과 multipart 업로드 방식을 재사용하며, 같은 OAuth 클라이언트 ID와 시크릿을 사용합니다.
-따라서 Intervals.icu의 권한 화면과 연결 앱 목록에는 기존 등록 앱인 **IntervalsGym**으로 표시됩니다.
+**기록 → 운동 결과 → 기록 관리 → Intervals.icu 업로드**를 누릅니다. 공개판에서는 **API 키로 연결**을 선택하고 Intervals.icu의 Developer Settings에서 확인한 본인의 Athlete ID와 API 키를 입력합니다. 연결한 뒤 기록으로 돌아와 업로드합니다. 계정 연결 없이 **FIT 파일 저장**만 사용할 수도 있습니다.
+
+OAuth를 설정한 개인용 디버그 빌드에서는 브라우저로 로그인합니다. IntervalsGym의 OAuth 클라이언트를 함께 쓰면 권한 화면과 연결 앱 목록에 **IntervalsGym**으로 표시됩니다.
 토큰과 로그인 요청 state는 OpenRunPod의 앱 전용 설정에 별도로 보관합니다.
 현재 연결 계정에 업로드를 마친 기록은 상태를 저장해 반복 업로드하지 않습니다.
 업로드 실패 시 로컬 기록은 유지하며 인증 만료/권한 오류는 다시 연결해 처리합니다.
 
-빌드 설정은 기본적으로 `../../private_settings/intervalsgym_oauth.properties`(Android 프로젝트 기준)를 읽습니다.
+개인용 디버그 빌드의 OAuth 설정은 기본적으로 `../../private_settings/intervalsgym_oauth.properties`(Android 프로젝트 기준)에서 읽습니다.
 키값을 저장소에 복사하지 않습니다. 다른 경로는 `-Popenrunpod.oauth.properties=<경로>`로 지정할 수 있습니다.
 설정 파일의 `intervals.clientId`, `intervals.clientSecret`, `intervals.redirectScheme`, `intervals.redirectHost`를 사용합니다.
 같은 등록 콜백 주소를 두 앱이 사용하므로 로그인 후 Android 앱 선택 화면이 나오면 **OpenRunPod**를 고릅니다.

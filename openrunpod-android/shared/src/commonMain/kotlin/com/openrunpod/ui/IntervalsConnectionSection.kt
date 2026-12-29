@@ -73,7 +73,13 @@ internal fun IntervalsConnectionSection(
                                 .onFailure { vm.intervalsLoginFailedToOpen() }
                         }
                     }, enabled = !busy && state !is IntervalsConnectionState.Connecting) {
-                        Text(if (state is IntervalsConnectionState.Authorizing || needsPermission) localized("다시 연결", "Reconnect") else localized("로그인", "Sign in"))
+                        Text(
+                            when {
+                                !supportsOAuth -> localized("API 키로 연결", "Use API key")
+                                state is IntervalsConnectionState.Authorizing || needsPermission -> localized("다시 연결", "Reconnect")
+                                else -> localized("로그인", "Sign in")
+                            },
+                        )
                     }
                 }
                 TipPopup(

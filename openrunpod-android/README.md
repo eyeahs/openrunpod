@@ -14,12 +14,14 @@ OpenRunPod estimates treadmill speed, grade, cadence and running dynamics from t
 
 Open `openrunpod-android/` in Android Studio and run the `app` module on a phone running Android 12 or later (API 31+). The Kotlin Multiplatform project currently targets Android. For board setup, see the [firmware build, flashing and diagnostics guide](../xiao/README.md).
 
-Run the following commands from `openrunpod-android/`.
+For a personal build, run the following commands from `openrunpod-android/`.
 
 ```sh
 ./gradlew :app:assembleDebug
 ./gradlew :shared:testDebugUnitTest
 ```
+
+**Public release.** Run `./gradlew :shared:testReleaseUnitTest :app:assembleRelease`. The release variant has empty OAuth credentials and no browser callback, even on a machine configured for personal builds. Sign `app/build/outputs/apk/release/app-release-unsigned.apk` with your release key before distribution. Keep the key outside the repository and use the same key for updates. Never distribute your personal debug APK.
 
 - `shared/src/commonMain` contains Compose screens, packet decoding, calibration, stride analysis and ML logic.
 - `shared/src/androidMain` connects Android BLE, phone sensors, background services, recording, on-device ML and FIT export.
@@ -117,13 +119,13 @@ Poor contact or a gap of more than five seconds produces a blank chart interval 
 
 ## Connect to Intervals.icu
 
-Under **History → Activities**, select **Manage** (기록 관리) and **Upload to Intervals.icu** (Intervals.icu 업로드). If prompted, sign in and return to the recording to upload it.
+Under **History → Activities**, select **Manage** and **Upload to Intervals.icu**. In the public release, select **Use API key** and enter your own Athlete ID and API key from Intervals.icu Developer Settings. Return to the recording to upload it. To keep files local, select **Save FIT file** without connecting an account.
 
-OpenRunPod reuses IntervalsGym's OAuth client, state validation and multipart upload flow. With that client, the authorization screen and list of connected apps show **IntervalsGym**. OpenRunPod stores its tokens and pending OAuth state in its own app preferences. If Android asks which app should handle the shared callback, choose **OpenRunPod**.
+Personal debug builds with OAuth configured offer browser sign-in. With the shared IntervalsGym client, the authorization screen and list of connected apps show **IntervalsGym**. OpenRunPod stores its tokens and pending OAuth state in its own app preferences. If Android asks which app should handle the shared callback, choose **OpenRunPod**.
 
 Upload IDs use `openrunpod-<session-id>`. A completion record prevents repeated uploads to the current account. If an upload fails, the recording stays on the phone. Reconnect the account to resolve expired credentials or missing permissions.
 
-### OAuth build settings
+### Personal debug builds with OAuth
 
 The Android build reads `../../private_settings/intervalsgym_oauth.properties` relative to the Android project by default. Supply a different local file with `-Popenrunpod.oauth.properties=/path/to/file`. Keep credentials outside the repository. The file uses these keys.
 

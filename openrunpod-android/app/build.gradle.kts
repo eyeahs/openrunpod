@@ -13,12 +13,14 @@ android {
         applicationId = "com.openrunpod"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
-        manifestPlaceholders["intervalsOAuthRedirectScheme"] = intervalsOAuth.getValue("redirectScheme")
-        manifestPlaceholders["intervalsOAuthRedirectHost"] = intervalsOAuth.getValue("redirectHost")
+        versionCode = 2
+        versionName = "0.1.0-beta.1"
     }
     buildTypes {
+        debug {
+            manifestPlaceholders["intervalsOAuthRedirectScheme"] = intervalsOAuth.getValue("redirectScheme")
+            manifestPlaceholders["intervalsOAuthRedirectHost"] = intervalsOAuth.getValue("redirectHost")
+        }
         release {
             isMinifyEnabled = false
         }

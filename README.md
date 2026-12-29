@@ -2,6 +2,8 @@
 
 **English** · [한국어](README.ko.md)
 
+**v0.1.0-beta.1** · [Android APK](https://github.com/eyeahs/openrunpod/releases/download/v0.1.0-beta.1/OpenRunPod-0.1.0-beta.1.apk) · [XIAO nRF52840 Sense firmware (UF2)](https://github.com/eyeahs/openrunpod/releases/download/v0.1.0-beta.1/OpenRunPod-XIAO-nRF52840-Sense-0.1.0-beta.1.uf2) · [Release notes and checksums](https://github.com/eyeahs/openrunpod/releases/tag/v0.1.0-beta.1)
+
 OpenRunPod is a DIY foot pod and Android app for treadmill workouts. A small sensor clipped to your shoelaces streams foot motion over Bluetooth. Your phone estimates speed, incline and cadence, records workouts and can export FIT files to Intervals.icu.
 
 **You'll need Android 12 or later.** The app supports English and Korean and includes pretrained models, so you can start measuring as soon as you connect the pod. To personalize the estimates, collect a few short sessions over **3–5 training days** and retrain on your phone.
@@ -14,7 +16,7 @@ Once you have the pod and app ready, follow these steps. Older menu paths appear
 
 1. **Save the treadmill's base grade.** Many treadmills sit slightly off level, even when the console reads 0%. We recommend measuring each treadmill before you use it. Set the incline to **0%**, stop the belt completely and open **Devices → Level** (Other → Level). Measure the front-to-back angle at the center of the belt. Save the **angle in degrees (°)** under **Devices → Connections → Treadmill base grade** (Devices → Treadmill base grade). A raised front end gives a positive angle.
 2. **Connect your pod.** Open **Devices → Connections** (Devices), tap **Connect via BLE** and check that all six sensor axes show readings.
-3. **Sign in to Intervals.icu (optional).** Open **History → Activities** (Activity → Results) to sign in. You can then upload your treadmill programs, intervals and stair workouts to [Intervals.icu](https://intervals.icu/).
+3. **Connect to Intervals.icu (optional).** Open **History → Activities** (Activity → Results). The public APK uses your own Athlete ID and API key. Personal builds with OAuth support browser sign-in. You can also save FIT files without an account. [Connection and export instructions](openrunpod-android/README.md#connect-to-intervalsicu)
 4. **Run a treadmill training program.** Open **Training → Running** (ML Training → Treadmill running). Follow the speed and grade prompts to collect data for your personal model. The default 12-minute program works well as a short workout on its own or as a warm-up for intervals.
 5. **Add faster intervals if you like.** After the warm-up, open **Workout → Intervals** (Activity → Intervals). Running some blocks at a faster pace gives the model examples at higher speeds. The app skips at least the first 20 seconds and the last 5 seconds of each block, then looks for stable 8-second windows to use for training.
 6. **Update your model.** Open **Training → Models** (ML → ML) to check the available training windows and the speeds and grades they cover. Once you have enough data, choose **Full retraining** or **Train on recent data**.
@@ -24,7 +26,7 @@ Once you have the pod and app ready, follow these steps. Older menu paths appear
 <img width="575" height="368" alt="OpenRunPod hardware" src="https://github.com/user-attachments/assets/d4c6b5a5-0ee9-4dce-b55f-bbd075416b9c" />
 
 1. **Choose the board.** Select the **Seeed Studio XIAO nRF52840 Sense**. Check for the **Sense** designation before ordering. This version includes the accelerometer and gyroscope. [Example AliExpress listing](https://www.aliexpress.com/item/1005006988944671.html)
-2. **Flash the firmware.** Connect the board to your computer with a USB-C data cable. Follow the [XIAO firmware guide](xiao/README.md) and check that the blue LED flashes.
+2. **Flash the firmware.** Download the UF2 above and connect the board with a USB-C data cable. Press reset twice quickly, then copy the UF2 to the `XIAO-SENSE` drive. The board restarts and the blue LED should flash. See the [XIAO firmware guide](xiao/README.md) for troubleshooting.
 3. **Connect the battery.** Use a protected, single-cell 3.7 V rechargeable Li-ion battery with leads. Disconnect USB and verify polarity against the [board layout, page 5](https://www.seeedstudio.com/blog/wp-content/uploads/2022/08/Seeed-Studio-XIAO-Series-Package-and-PCB-Design.pdf#page=5). Solder one wire at a time to the pads on the back of the board, positive to `BAT+` and negative to `BAT-`.
 4. **Mount it on your shoe.** Put the board and battery in a case and secure it to the **laces near your toes, at the front of the instep**. Walk a few steps to check that it stays firmly in place. Use the same foot, position and orientation for training and workouts.
 
@@ -37,7 +39,7 @@ Once you have the pod and app ready, follow these steps. Older menu paths appear
 
 ## 2. Connect the Android app
 
-1. Open [openrunpod-android](openrunpod-android/) in Android Studio and run the `app` module on your phone. See the [Android guide](openrunpod-android/README.md) for build commands.
+1. Download the Android APK above and open it on your phone to install. To build from source, follow the [Android guide](openrunpod-android/README.md).
 2. Follow steps 1–2 in [Quick Start](#quick-start) to save the base grade and connect your pod. Look for a brief green flash on the pod.
 3. Open **Live**. Speed and grade estimates appear after eight continuous seconds of sensor data.
 

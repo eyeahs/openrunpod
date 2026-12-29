@@ -15,6 +15,7 @@ import com.openrunpod.data.IntervalsUploadReceipt
 import com.openrunpod.data.RunningSample
 import com.openrunpod.data.SessionRecorder
 import com.openrunpod.data.SessionStore
+import com.openrunpod.shared.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,6 +40,34 @@ class IntervalsIntegrationTest {
     private val remote = FakeRemote()
     private var clock = 1_000_000L
     private val config = IntervalsOAuthConfig("shared-client", "test-secret", "testapp://oauth")
+
+    @Test
+    fun publicBuildHasNoOAuthClientOrRedirect() {
+        if (BuildConfig.BUILD_TYPE == "debug") return
+        val defaults = IntervalsOAuthConfig()
+        // Never print a potentially private value in a failed assertion.
+        assertTrue(defaults.clientId.isEmpty())
+        assertTrue(defaults.clientSecret.isEmpty())
+        assertTrue(defaults.redirectUri.isEmpty())
+        assertFalse(defaults.configured)
+    }
+
+    @Test
+    fun withoutOAuthOnlyUserProvidedApiKeysCanConnect() {
+        val repo = IntervalsRepository(
+            SessionStore(temporaryFolder.newFolder()), storage, remote, IntervalsOAuthConfig("", "", ""),
+        )
+        assertFalse(repo.supportsOAuth)
+        assertFalse(repo.isCallback("?code=ignored"))
+        assertFalse(repo.isCallback("testapp://oauth?code=ignored"))
+        assertThrows(IllegalStateException::class.java) { repo.beginAuthorization() }
+        assertNull(storage.loadPending())
+        assertNull(storage.loadToken())
+        repo.connectWithApiKey("i123", "test-key")
+        assertTrue(repo.connection.value is IntervalsConnectionState.Connected)
+        assertTrue(storage.loadToken()?.usesApiKey == true)
+        assertEquals(0, remote.exchanges)
+    }
 
     @Test
     fun authorizationUsesSharedClientIdentityButNeverPutsSecretInBrowserUrl() {
@@ -348,6 +377,9 @@ class IntervalsIntegrationTest {
         var uploadName: String? = null
         var uploadedBytes: ByteArray? = null
         var uploadFailure: Exception? = null
+
+        override fun authenticateApiKey(athleteId: String, apiKey: String) =
+            IntervalsToken(apiKey, "ACTIVITY:WRITE,CALENDAR:READ", athleteId, "Runner", usesApiKey = true)
 
         override fun loadWeek(token: IntervalsToken, oldest: String, newest: String): List<IntervalsCalendarEntry> = emptyList()
 

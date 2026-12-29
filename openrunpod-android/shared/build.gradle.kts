@@ -47,9 +47,17 @@ android {
     compileSdk = 35
     defaultConfig {
         minSdk = 31
-        buildConfigField("String", "INTERVALS_CLIENT_ID", intervalsOAuth.getValue("clientId"))
-        buildConfigField("String", "INTERVALS_CLIENT_SECRET", intervalsOAuth.getValue("clientSecret"))
-        buildConfigField("String", "INTERVALS_REDIRECT_URI", intervalsOAuth.getValue("redirectUri"))
+        // Only the personal debug variant may embed a developer's OAuth client.
+        buildConfigField("String", "INTERVALS_CLIENT_ID", "\"\"")
+        buildConfigField("String", "INTERVALS_CLIENT_SECRET", "\"\"")
+        buildConfigField("String", "INTERVALS_REDIRECT_URI", "\"\"")
+    }
+    buildTypes {
+        debug {
+            buildConfigField("String", "INTERVALS_CLIENT_ID", intervalsOAuth.getValue("clientId"))
+            buildConfigField("String", "INTERVALS_CLIENT_SECRET", intervalsOAuth.getValue("clientSecret"))
+            buildConfigField("String", "INTERVALS_REDIRECT_URI", intervalsOAuth.getValue("redirectUri"))
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
