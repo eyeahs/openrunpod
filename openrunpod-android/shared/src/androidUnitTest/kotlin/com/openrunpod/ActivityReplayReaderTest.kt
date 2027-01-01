@@ -38,8 +38,8 @@ class ActivityReplayReaderTest {
 
         val replay = ActivityReplayReader.replay(dir)
         val series = replay.series.single()
-        assertEquals("P66 속도 · E23-B4 경사", series.title)
-        assertEquals("P66 속도 · E23-B4 경사를 불러오지 못했습니다.", series.unavailableReason)
+        assertEquals("P121 속도 · E23-B4 경사", series.title)
+        assertEquals("P121 속도 · E23-B4 경사를 불러오지 못했습니다.", series.unavailableReason)
         assertEquals(emptyList<Any>(), series.points)
     }
 

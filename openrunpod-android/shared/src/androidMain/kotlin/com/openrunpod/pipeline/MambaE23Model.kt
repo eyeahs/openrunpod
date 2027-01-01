@@ -12,7 +12,7 @@ import java.nio.FloatBuffer
 import kotlin.math.abs
 
 /**
- * On-device ONNX Runtime wrapper for P66 speed estimation and E23-B4 grade estimation.
+ * On-device ONNX Runtime wrapper for P121 speed estimation and E23-B4 grade estimation.
  * Both models share the fixed [1, 8, 12, 416] one-second time-weighted IMU input tensor.
  */
 internal class MambaE23Model(
@@ -21,16 +21,18 @@ internal class MambaE23Model(
     private val e23Session: OrtSession,
     private val trendSession: OrtSession,
 ) {
+    internal var correction: P121? = null
     /** Independent rolling 8-second window accumulator (one instance per stream/replay). */
     internal class WindowBuffer(private val strideSeconds: Int = 1) {
         private val ring = ShortArray(SAMPLES * 6)
         private val masks = IntArray(SAMPLES)
+        private val native = P121.Buffer()
         private val accumulator = ModelSampleAccumulator()
         private val context = P05Context(strideSeconds)
 
         fun observation(input: FloatArray, deadlineMs: Long? = null): Observation {
             val grade = GradePhysics.compute(input)
-            return Observation(input, grade, context.observe(P05Features.compute(input, grade), deadlineMs))
+            return Observation(input, grade, context.observe(P05Features.compute(input, grade), deadlineMs), native.snapshot(accumulator.remainderSeconds))
         }
         private var cursor = 0
         private var count = 0
@@ -38,6 +40,7 @@ internal class MambaE23Model(
         private var sinceOutput = 0
 
         fun reset() {
+            native.reset()
             accumulator.reset()
             context.reset()
             cursor = 0
@@ -46,6 +49,7 @@ internal class MambaE23Model(
         }
 
         fun push(axes: ShortArray, offset: Int, dt: Double): FloatArray? {
+            native.push(axes, offset, dt)
             if (!accumulator.push(axes, offset, dt)) return null
             accumulator.samples.copyInto(ring, cursor * 6)
             masks[cursor] = accumulator.mask
@@ -71,7 +75,7 @@ internal class MambaE23Model(
 
     fun newWindow(): WindowBuffer = WindowBuffer()
 
-    internal class Observation(val input: FloatArray, val grade: GradePhysics.Result, val speed: P05Features)
+    internal class Observation(val input: FloatArray, val grade: GradePhysics.Result, val speed: P05Features, val native: P121.Window? = null)
 
     @Synchronized
     fun predictSpeed(input: FloatArray, features: P05Features, baseOnly: Boolean = false): Float {
@@ -117,7 +121,8 @@ internal class MambaE23Model(
         }
 
     fun predict(observation: Observation): TemporalEstimate? {
-        val speedKmh = predictSpeed(observation.input, observation.speed).toDouble()
+        val base = predictSpeed(observation.input, observation.speed).toDouble()
+        val speedKmh = observation.native?.let { correction?.correct(base, observation.input, observation.speed.times, it) } ?: base
         val settingGradePct = predictGrade(observation.input, observation.grade).toDouble()
         return if (speedKmh.isFinite() && speedKmh > 0 && speedKmh <= 36.0 &&
             settingGradePct.isFinite() && settingGradePct in -30.0..30.0

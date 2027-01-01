@@ -14,6 +14,7 @@ import com.openrunpod.intervals.LocalIntervalPreset
 import com.openrunpod.pipeline.TreadmillCapture
 import com.openrunpod.pipeline.TreadmillFinishStep
 import com.openrunpod.pipeline.TreadmillGait
+import com.openrunpod.pipeline.RunningProgramOptions
 import com.openrunpod.pipeline.TreadmillProgramStep
 import com.openrunpod.pipeline.TreadmillProgramProgress
 import com.openrunpod.pipeline.ImuTrainingState
@@ -32,6 +33,7 @@ expect class MainViewModel {
     internal val intervalsRun: StateFlow<IntervalsRunState>
     internal fun showIntervalsWeek(offset: Int?)
     internal fun startStairStepper(stepmillHeightCm: Double?): Boolean
+    internal fun lastRunningProgramOptions(): RunningProgramOptions
     internal fun lastStepmillHeightCm(): String
     internal fun startLocalIntervals(plan: LocalIntervals, preset: LocalIntervalPreset?): String?
     internal fun setLocalIntervalGrade(runId: String, gradePct: Double)
@@ -71,6 +73,7 @@ expect class MainViewModel {
         steps: List<TreadmillProgramStep>, foot: TrainingFoot, purpose: TreadmillCapture, completedCount: Int = 0,
         finishSteps: List<TreadmillFinishStep> = emptyList(), gradeCaptureId: String? = null,
         gradePlanKey: String? = null, referenceSpeed: Double? = null,
+        runningOptions: RunningProgramOptions? = null,
     ): Job
     internal fun setTreadmillProgramGait(gait: TreadmillGait)
     internal fun requestTreadmillProgramStop(): Job

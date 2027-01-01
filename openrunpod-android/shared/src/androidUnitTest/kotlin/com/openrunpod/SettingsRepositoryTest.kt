@@ -3,11 +3,26 @@ package com.openrunpod
 import android.content.SharedPreferences
 import com.openrunpod.data.Prefs
 import com.openrunpod.data.Settings
+import com.openrunpod.pipeline.RunningProgramOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SettingsRepositoryTest {
+    @Test
+    fun runningProgramRemembersLastStartedOptions() {
+        val storage = MemoryPreferences()
+        assertEquals(RunningProgramOptions(), Prefs(storage).lastRunningProgramOptions)
+        val last = RunningProgramOptions(
+            targetTenths = 105, strideCount = 3, includeStrides = true,
+            strideSpeedTenths = 152, easy = false,
+        )
+        Prefs(storage).lastRunningProgramOptions = last
+        assertEquals(last, Prefs(storage).lastRunningProgramOptions)
+        Prefs(storage).lastRunningProgramOptions = last.copy(strideSpeedTenths = null)
+        assertEquals(last.copy(strideSpeedTenths = null), Prefs(storage).lastRunningProgramOptions)
+    }
+
     @Test
     fun defaultsMatchExistingPreferences() {
         assertEquals(Settings(), Prefs(MemoryPreferences()).settings.value)

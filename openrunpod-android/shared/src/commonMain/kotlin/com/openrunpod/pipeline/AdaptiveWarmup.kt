@@ -8,7 +8,21 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 internal data class WarmupSetting(val speedTenths: Int, val gradeTenths: Int)
-internal data class WarmupStage(val setting: WarmupSetting, val startSeconds: Int, val durationSeconds: Int)
+internal data class WarmupStage(
+    val setting: WarmupSetting, val startSeconds: Int, val durationSeconds: Int,
+    val isStride: Boolean = false,
+)
+internal val runningTargetRange = 80..120
+internal const val DEFAULT_RUNNING_TARGET = 90
+internal const val MAX_RUNNING_STRIDES = 5
+internal fun maxRunningStrides(minutes: Int) = if (minutes == 10) 4 else MAX_RUNNING_STRIDES
+internal data class RunningProgramOptions(
+    val targetTenths: Int = DEFAULT_RUNNING_TARGET,
+    val strideCount: Int = 1,
+    val includeStrides: Boolean = false,
+    val strideSpeedTenths: Int? = null,
+    val easy: Boolean = true,
+)
 internal data class WarmupObservation(val session: String, val setting: WarmupSetting, val usableSeconds: Int)
 
 internal fun warmupObservations(records: List<SessionSummary>): List<WarmupObservation> =
@@ -30,11 +44,12 @@ private const val MAX_LOW_SPEED_SECONDS = 6 * 60
 
 internal fun adaptiveWarmup(
     minutes: Int, easy: Boolean, seed: Int, history: List<WarmupObservation>, strideSpeedTenths: Int? = null,
-    walkingOnly: Boolean = false,
+    walkingOnly: Boolean = false, targetSpeedTenths: Int? = null, strideCount: Int = 1,
 ): List<WarmupStage> {
     require(minutes in (if (walkingOnly) walkingMinutes else adaptiveWarmupMinutes))
     require(strideSpeedTenths == null || strideSpeedTenths in 60..(MAX_EXERCISE_SPEED_KMH * 10).toInt())
-    val baseMinutes = minOf(minutes, 15)
+    require(targetSpeedTenths == null || targetSpeedTenths in runningTargetRange)
+    require(strideCount in 0..maxRunningStrides(minutes))
     val random = Random(seed)
     val usable = history.filter { it.usableSeconds > 0 }
     val recent = usable.groupBy { it.session }.values.toList().takeLast(3)
@@ -69,9 +84,11 @@ internal fun adaptiveWarmup(
             return@buildList
         }
         val jog = pick(72, 78)
-        var speed = pick(83, 89)
+        var speed = targetSpeedTenths ?: pick(83, 89)
         val initial = pick(5, 10)
-        var grade = pick(14, 22)
+        // Up to three further speed changes may reach 12 km/h before the next grade change.
+        val shallowGrade = speed >= 117
+        var grade = if (shallowGrade) pick(2, 4) else pick(14, 22)
         add(WarmupSetting(slowWalk, 0))
         add(WarmupSetting(slowWalk, walkingIncline))
         add(WarmupSetting(briskWalk, walkingIncline))
@@ -80,18 +97,32 @@ internal fun adaptiveWarmup(
         add(WarmupSetting(jog, initial))
         add(WarmupSetting(jog, grade))
         add(WarmupSetting(speed, grade))
-        add(WarmupSetting(speed, pick(26, 38)))
+        add(WarmupSetting(speed, if (shallowGrade) 5 else pick(26, 38)))
         add(WarmupSetting(speed, grade))
-        val speeds = listOf(pick(93, 99), pick(103, 109), pick(113, 119)).iterator()
-        val grades = listOf(if (random.nextInt(4) == 0) grade - 1 else pick(6, grade - 1), pick(0, 5)).iterator()
-        for (changeSpeed in listOf(true, true, true, false, false).shuffled(random)) {
-            if (changeSpeed) speed = speeds.next() else grade = grades.next()
+        // Reserve a lead-in and one 30-second recovery for every stride.
+        val available = minutes * 2 - size - 1 - 2 * maxOf(1, strideCount)
+        val middleSteps = minOf(5, available)
+        val speedSteps = minOf(3, middleSteps - 1)
+        val gradeSteps = middleSteps - speedSteps
+        val speeds = List(speedSteps) { i ->
+            val low = maxOf(93 + 10 * i, speed + i + 1)
+            pick(low, maxOf(low, 99 + 10 * i))
+        }.iterator()
+        val grades = if (gradeSteps == 1) listOf(if (grade < 5) 0 else pick(0, 5)) else listOf(
+            if (grade < 7 || random.nextInt(4) == 0) grade - 1 else pick(6, grade - 1),
+            if (grade < 7) 0 else pick(0, 5),
+        )
+        val nextGrades = grades.iterator()
+        for (changeSpeed in (List(speedSteps) { true } + List(gradeSteps) { false }).shuffled(random)) {
+            if (changeSpeed) speed = speeds.next() else grade = nextGrades.next()
             add(WarmupSetting(speed, grade))
         }
-        speed = pick(122, 127)
-        add(WarmupSetting(speed, grade))
+        if (available > middleSteps) {
+            speed = pick(maxOf(122, speed + 1), 127)
+            add(WarmupSetting(speed, grade))
+        }
         val strideSpeed = strideSpeedTenths ?: if (easy) pick(136, 139) else pick(140, 143)
-        val leadIn = if (random.nextInt(4) == 0) speed + 1 else pick(130, 134)
+        val leadIn = if (speed >= 122 && random.nextInt(4) == 0) speed + 1 else pick(130, 134)
         add(WarmupSetting(if (leadIn == strideSpeed) leadIn + 1 else leadIn, grade))
         add(WarmupSetting(strideSpeed, grade))
         val recovery = pick(104, 116)
@@ -104,15 +135,6 @@ internal fun adaptiveWarmup(
     if (walkingOnly) {
         return settings.mapIndexed { index, setting -> WarmupStage(setting, index * 30, 30) }
     }
-    val middle = when (baseMinutes) {
-        10 -> 32
-        12 -> 43
-        else -> 57
-    }
-    val walkingDurations = List(5) { 30 }
-    val runDurations = List(11) { middle } + listOf(if (baseMinutes == 15) 40 else 35, 30)
-    val baseDurations = walkingDurations + runDurations +
-        (baseMinutes * 60 - walkingDurations.sum() - runDurations.sum())
     val extraBlocks = when (minutes) {
         20 -> 3
         30 -> 5
@@ -122,7 +144,12 @@ internal fun adaptiveWarmup(
     }
     val additions = if (extraBlocks == 0) emptyMap() else {
         val used = settings.toMutableSet()
+        val speedCounts = settings.groupingBy { it.speedTenths }.eachCount().toMutableMap()
         var addedLowSpeedBlocks = 0
+        val lowSpeedReserve = if (strideCount > 0 && settings[settings.lastIndex - 1].speedTenths <= LOW_SPEED_LIMIT_TENTHS) {
+            strideCount * 30
+        } else 0
+        val lowSpeedLimit = minOf(2, (MAX_LOW_SPEED_SECONDS - 5 * 30 - lowSpeedReserve) / 65)
         (1..settings.lastIndex - 2).flatMap { index ->
             val from = settings[index - 1]
             val to = settings[index]
@@ -144,7 +171,11 @@ internal fun adaptiveWarmup(
             },
         )).asSequence().filter { (_, setting) ->
             val lowSpeed = setting.speedTenths <= LOW_SPEED_LIMIT_TENTHS
-            val accepted = (!lowSpeed || addedLowSpeedBlocks < 2) && used.add(setting)
+            // Avoid concentrating extra incline samples at one speed for longer than the target.
+            val speed = setting.speedTenths
+            val hasRoom = targetSpeedTenths == null || speed == targetSpeedTenths || (speedCounts[speed] ?: 0) < 3
+            val accepted = hasRoom && (!lowSpeed || addedLowSpeedBlocks < lowSpeedLimit) && used.add(setting)
+            if (accepted) speedCounts[speed] = (speedCounts[speed] ?: 0) + 1
             if (accepted && lowSpeed) addedLowSpeedBlocks++
             accepted
         }.take(extraBlocks).toList().groupBy({ it.first }, { it.second })
@@ -156,21 +187,34 @@ internal fun adaptiveWarmup(
                 kotlin.math.abs(it.speedTenths - checkNotNull(from).speedTenths) +
                     kotlin.math.abs(it.gradeTenths - from.gradeTenths)
             }) add(extra to 65)
-            add(setting to baseDurations[index])
+            if (index == settings.lastIndex - 1) {
+                repeat(maxOf(1, strideCount)) { repetition ->
+                    if (repetition > 0) add(settings.last() to 30)
+                    add((if (strideCount == 0) settings[index - 1] else setting) to 30)
+                }
+            } else add(setting to 30)
         }
     }
     val durations = blocks.map { it.second }.toMutableList()
     val lowSpeed = blocks.map { (setting, _) -> setting.speedTenths <= LOW_SPEED_LIMIT_TENTHS }
     var lowSpeedSeconds = durations.indices.sumOf { if (lowSpeed[it]) durations[it] else 0 }
     var remaining = minutes * 60 - durations.sum()
-    val capacity = durations.indices.filter { it != durations.lastIndex - 1 }
+    val strideStart = blocks.size - 2 * maxOf(1, strideCount)
+    val capacity = durations.indices.filter { it < strideStart || it == durations.lastIndex }
+    if (targetSpeedTenths != null) {
+        val targetBlocks = capacity.filter { it < strideStart && blocks[it].first.speedTenths == targetSpeedTenths && durations[it] == 30 }
+        // Give the main running speed the longest holds while retaining the other training conditions.
+        val targetSeconds = minOf(remaining, targetBlocks.size * (MAX_BLOCK_SECONDS - 30))
+        repeat(targetSeconds) { durations[targetBlocks[it % targetBlocks.size]]++ }
+        remaining -= targetSeconds
+    }
     val lowSpeedCapacity = capacity.filter { lowSpeed[it] }.sumOf { MAX_BLOCK_SECONDS - durations[it] }
     val fasterCapacity = capacity.filterNot { lowSpeed[it] }.sumOf { MAX_BLOCK_SECONDS - durations[it] }
     check(remaining <= fasterCapacity + minOf(lowSpeedCapacity, MAX_LOW_SPEED_SECONDS - lowSpeedSeconds))
     while (remaining > 0) {
         for (index in durations.indices) {
             if (remaining == 0) break
-            if (index == durations.lastIndex - 1 || durations[index] >= MAX_BLOCK_SECONDS) continue
+            if (index !in capacity || durations[index] >= MAX_BLOCK_SECONDS) continue
             if (lowSpeed[index] && lowSpeedSeconds >= MAX_LOW_SPEED_SECONDS) continue
             durations[index]++
             if (lowSpeed[index]) lowSpeedSeconds++
@@ -178,7 +222,9 @@ internal fun adaptiveWarmup(
         }
     }
     var elapsed = 0
-    return blocks.zip(durations) { (setting, _), duration ->
-        WarmupStage(setting, elapsed, duration).also { elapsed += duration }
+    return blocks.mapIndexed { index, (setting, _) ->
+        val duration = durations[index]
+        val isStride = strideCount > 0 && index >= strideStart && (index - strideStart) % 2 == 0
+        WarmupStage(setting, elapsed, duration, isStride).also { elapsed += duration }
     }
 }

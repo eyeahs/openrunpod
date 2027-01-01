@@ -1,6 +1,11 @@
 package com.openrunpod.data
 
 import com.openrunpod.ui.localized
+import com.openrunpod.pipeline.RunningProgramOptions
+import com.openrunpod.pipeline.runningTargetRange
+import com.openrunpod.pipeline.MAX_RUNNING_STRIDES
+import com.openrunpod.ml.MAX_EXERCISE_SPEED_KMH
+import com.openrunpod.pipeline.DEFAULT_RUNNING_TARGET
 
 import com.openrunpod.protocol.PodProtocol
 
@@ -334,6 +339,23 @@ class Prefs internal constructor(
             if (preset != null) putString("interval_defaults_${preset.key}", value)
         }.apply()
     }
+
+    internal var lastRunningProgramOptions: RunningProgramOptions
+        get() = RunningProgramOptions(
+            targetTenths = sp.getInt("running_target_tenths", DEFAULT_RUNNING_TARGET)
+                .takeIf { it in runningTargetRange } ?: DEFAULT_RUNNING_TARGET,
+            strideCount = sp.getInt("running_stride_count", 1).coerceIn(1, MAX_RUNNING_STRIDES),
+            includeStrides = sp.getBoolean("running_include_strides", false),
+            strideSpeedTenths = sp.getInt("running_stride_speed_tenths", 0).takeIf { it in 60..(MAX_EXERCISE_SPEED_KMH * 10).toInt() },
+            easy = sp.getBoolean("running_stride_easy", true),
+        )
+        set(value) = sp.edit()
+            .putInt("running_target_tenths", value.targetTenths)
+            .putInt("running_stride_count", value.strideCount)
+            .putBoolean("running_include_strides", value.includeStrides)
+            .putInt("running_stride_speed_tenths", value.strideSpeedTenths ?: 0)
+            .putBoolean("running_stride_easy", value.easy)
+            .apply()
 
     internal var lastStairEstimateHeight: Boolean
         get() = sp.getBoolean("last_stair_estimate_height", true)

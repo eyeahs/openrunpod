@@ -15,6 +15,8 @@ import java.security.MessageDigest
 
 internal class MlModelRepository(context: Context) {
     private val assets = context.assets
+    private val impactBytes by lazy { assets.open("p121.bin").use { it.readBytes() } }
+    private val correction by lazy { P121(impactBytes) }
     private val root = File(context.filesDir, "ml-models").apply { mkdirs() }
     private val activePointer = AtomicFile(File(root, "active"))
     private val mutableInfo = MutableStateFlow<MlModelInfo?>(null)
@@ -26,6 +28,7 @@ internal class MlModelRepository(context: Context) {
         val manifest: JSONObject,
         val info: MlModelInfo,
         val basis: ComparisonBasis? = null,
+        val correction: P121? = null,
     ) {
         private val trendHash: String get() = manifest.getJSONObject("asset_sha256").getString(MambaE23Model.TREND_ASSET)
         val speedHash: String get() = manifest.getJSONObject("asset_sha256").getString(MambaE23Model.MAMBA_ASSET)
@@ -45,7 +48,7 @@ internal class MlModelRepository(context: Context) {
             File(dir, MambaE23Model.E23_ASSET).path,
             File(dir, MambaE23Model.E23_CHECK_ASSET).readBytes(),
             optimized = manifest.optString("training_device") == "android",
-        )
+        ).also { it.correction = correction }
     }
 
     fun current(): ModelFiles = checkNotNull(active) { localized("현재 모델이 준비되지 않았습니다.", "The current model is not ready.") }
@@ -169,6 +172,11 @@ internal class MlModelRepository(context: Context) {
         require(manifest.getInt("schema") == 6 && manifest.getString("speed_model") == "P66" && manifest.getString("grade_model") == "E23-B4") {
             localized("지원하지 않는 모델 구조입니다.", "Unsupported model architecture.")
         }
+        val expectedImpact = manifest.optString("impact_asset_sha256")
+        if (expectedImpact.isNotEmpty()) {
+            val actual = MessageDigest.getInstance("SHA-256").digest(impactBytes).joinToString("") { "%02x".format(it) }
+            require(expectedImpact == actual) { "P121 asset hash mismatch" }
+        }
         val hashes = manifest.getJSONObject("asset_sha256")
         for (name in MODEL_FILES) {
             val file = File(dir, name)
@@ -180,13 +188,13 @@ internal class MlModelRepository(context: Context) {
             MlModelComparison.read(AtomicFile(File(dir, COMPARISON)).readFully())
         }.getOrNull()
         val info = MlModelInfo(
-            File(dir, MambaE23Model.MAMBA_ASSET).length() + File(dir, MambaE23Model.TREND_ASSET).length(),
+            File(dir, MambaE23Model.MAMBA_ASSET).length() + File(dir, MambaE23Model.TREND_ASSET).length() + impactBytes.size,
             File(dir, MambaE23Model.E23_ASSET).length(),
             manifest.getInt("total_windows"),
             if (manifest.optString("training_device") == "android") MlModelSource.Phone else source,
             basis?.result, basis?.status ?: MlComparisonStatus.None,
         )
-        return ModelFiles(dir, manifest, info, basis)
+        return ModelFiles(dir, manifest, info, basis, correction)
     }
 
     private fun checksum(file: File): String {

@@ -344,7 +344,7 @@ class SpeedPipeline internal constructor(
         mambaE23Job = scope.launch {
             val result = withContext(Dispatchers.Default) {
                 runCatching { model.predict(observation) }
-                    .onFailure { android.util.Log.e("OpenRunPodModel", "P66+E23-B4 predict failed", it) }
+                    .onFailure { android.util.Log.e("OpenRunPodModel", "P121+E23-B4 predict failed", it) }
                     .getOrNull()
             }
             inferenceFailed = result == null
@@ -422,9 +422,9 @@ class SpeedPipeline internal constructor(
         modelRestore = scope.launch {
             mambaE23 = withContext(Dispatchers.IO) {
                 runCatching { loadMambaE23?.invoke() }
-                    .onFailure { android.util.Log.e("OpenRunPodModel", "P66+E23-B4 load failed", it) }
+                    .onFailure { android.util.Log.e("OpenRunPodModel", "P121+E23-B4 load failed", it) }
                     .getOrNull()
-                    .also { if (it != null) android.util.Log.i("OpenRunPodModel", "P66+E23-B4 replay verified") }
+                    .also { if (it != null) android.util.Log.i("OpenRunPodModel", "P121+E23-B4 replay verified") }
             }
             mambaE23Window = mambaE23?.newWindow()
             modelLoadFinished = true
@@ -641,6 +641,7 @@ class SpeedPipeline internal constructor(
     internal fun startTreadmillProgram(
         steps: List<TreadmillProgramStep>, foot: TrainingFoot, purpose: TreadmillCapture, completedCount: Int,
         finishSteps: List<TreadmillFinishStep>, gradeCaptureId: String?, gradePlanKey: String?, referenceSpeed: Double?,
+        runningOptions: RunningProgramOptions?,
     ) = scope.launch {
         modelRestore.join()
         if (steps.isEmpty() || !canStartImuTraining()) return@launch
@@ -680,6 +681,7 @@ class SpeedPipeline internal constructor(
             }
             activity = openWorkoutCapture(timestamp.toString(), title, timestamp,
                 now, localInterval = false, treadmillGradePct = treadmillWarmup.grade, programActivity = true)
+            if (runningOptions != null) prefs.lastRunningProgramOptions = runningOptions
             if (!walkingStart) {
                 File(activity.recorder.dir, WORKOUT_TARGETS).writeText("0,${treadmillWarmup.speed / 3.6}\n")
                 val warmupEnd = now + PROGRAM_WARMUP_SECONDS * 1_000L

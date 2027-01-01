@@ -68,7 +68,7 @@ internal fun MlModelsScreen(vm: MainViewModel) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(localized("현재 모델", "Current model"), style = MaterialTheme.typography.titleMedium)
-                Text("P66", style = MaterialTheme.typography.titleLarge)
+                Text("P121", style = MaterialTheme.typography.titleLarge)
                 Text(localized("속도", "Speed") + " · " + modelSize(info?.speedBytes))
                 Text("E23-B4", style = MaterialTheme.typography.titleLarge)
                 Text(localized("경사", "Grade") + " · " + modelSize(info?.gradeBytes))
@@ -77,7 +77,7 @@ internal fun MlModelsScreen(vm: MainViewModel) {
                         "${it.source.title} · ${it.trainingWindows} training windows"), style = MaterialTheme.typography.bodySmall)
                 }
                 if (live.mlStatus == MlReadingStatus.Unavailable) {
-                    Text(localized("P66 · E23-B4 모델 로드 실패", "Could not load P66 and E23-B4"),
+                    Text(localized("P121 · E23-B4 모델 로드 실패", "Could not load P121 and E23-B4"),
                         color = MaterialTheme.colorScheme.error)
                 } else if (modelStatus.isNotBlank()) {
                     Text(modelStatus, style = MaterialTheme.typography.bodySmall)

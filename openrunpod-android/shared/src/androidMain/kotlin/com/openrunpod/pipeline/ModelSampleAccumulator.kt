@@ -13,6 +13,7 @@ internal class ModelSampleAccumulator {
         private set
     private val sums = DoubleArray(6)
     private var coverage = 0.0
+    val remainderSeconds get() = coverage / 416
     private var saturation = 0
 
     fun reset() {

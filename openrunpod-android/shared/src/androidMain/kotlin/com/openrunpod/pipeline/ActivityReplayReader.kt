@@ -115,13 +115,13 @@ internal object ActivityReplayReader {
             localized("기록의 기본 벨트 각도를 사용합니다.", "Using the recorded base belt angle.")
         val trainingDetail = if (training != null) localized(" 앱에 포함된 모델로 재생하며, 별도 검증 점수는 아닙니다.", " This replay uses the current model and is separate from validation.") else ""
         val temporalSeries = series(
-            localized("P66 속도 · E23-B4 경사", "P66 speed · E23-B4 grade"),
+            localized("P121 속도 · E23-B4 경사", "P121 speed · E23-B4 grade"),
             localized("실시간과 같은 모델로 다시 계산합니다. $angleDetail$trainingDetail", "Recomputed with the live model. $angleDetail$trainingDetail"),
             temporalPoints, withGrade = true,
         )
         val series = listOf(
             if (mambaE23 == null) {
-                temporalSeries.copy(unavailableReason = localized("P66 속도 · E23-B4 경사를 불러오지 못했습니다.", "Could not load P66 speed and E23-B4 grade."))
+                temporalSeries.copy(unavailableReason = localized("P121 속도 · E23-B4 경사를 불러오지 못했습니다.", "Could not load P121 speed and E23-B4 grade."))
             } else temporalSeries,
         )
         return TrainingSpeedReplay(

@@ -3,6 +3,8 @@ package com.openrunpod
 import com.openrunpod.data.SessionSummary
 import com.openrunpod.pipeline.adaptiveWarmup
 import com.openrunpod.pipeline.adaptiveWarmupMinutes
+import com.openrunpod.pipeline.maxRunningStrides
+import com.openrunpod.pipeline.RunningProgramOptions
 import com.openrunpod.pipeline.warmupObservations
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -10,6 +12,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWarmupTest {
+    @Test
+    fun runningTargetAndStrideCountFitEveryProgramDuration() {
+        assertEquals(90, RunningProgramOptions().targetTenths)
+        for (minutes in adaptiveWarmupMinutes) {
+            for (count in 0..maxRunningStrides(minutes)) {
+                for (target in listOf(80, 90, 103, 119, 120)) {
+                    for (strideSpeed in listOf(null, 60, 110, 132, 157)) {
+                        val plan = adaptiveWarmup(
+                            minutes, true, 42, emptyList(), strideSpeed,
+                            targetSpeedTenths = target, strideCount = count,
+                        )
+                        assertEquals(minutes * 60, plan.sumOf { it.durationSeconds })
+                        assertEquals(count, plan.count { it.isStride })
+                        assertTrue(plan.all { it.durationSeconds in 30..120 })
+                        assertTrue(plan.all { it.setting.speedTenths < 120 || it.setting.gradeTenths <= 5 })
+                        assertTrue(plan.filter { it.setting.speedTenths <= 70 }.sumOf { it.durationSeconds } <= 360)
+                        assertTrue(plan.zipWithNext().all { (before, after) ->
+                            before.startSeconds + before.durationSeconds == after.startSeconds &&
+                                (!before.isStride || !after.isStride && after.setting != before.setting)
+                        })
+                        val targetTime = plan.filter { !it.isStride && it.setting.speedTenths == target }
+                            .sumOf { it.durationSeconds }
+                        assertTrue(targetTime >= 90)
+                        if (minutes == 50) {
+                            val longest = plan.filterNot { it.isStride }.groupBy { it.setting.speedTenths }
+                                .maxOf { (_, stages) -> stages.sumOf { it.durationSeconds } }
+                            assertEquals(longest, targetTime)
+                        }
+                        assertTrue(plan.filter { it.isStride }.all {
+                            it.durationSeconds == 30 && (strideSpeed == null || it.setting.speedTenths == strideSpeed)
+                        })
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun walkingProgramsStayBelowFifteenMinutesAndUseWalkingSpeeds() {
         val durations = com.openrunpod.pipeline.walkingMinutes

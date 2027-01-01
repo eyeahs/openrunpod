@@ -13,6 +13,7 @@ import com.openrunpod.data.TrainingFoot
 import com.openrunpod.intervals.LocalIntervals
 import com.openrunpod.intervals.LocalIntervalPreset
 import com.openrunpod.data.Prefs
+import com.openrunpod.pipeline.RunningProgramOptions
 import com.openrunpod.pipeline.TreadmillProgramStep
 import com.openrunpod.pipeline.TreadmillCapture
 import com.openrunpod.pipeline.TreadmillFinishStep
@@ -70,6 +71,7 @@ actual class MainViewModel internal constructor(
     internal actual fun lastLocalIntervalPreset() = settingsRepository.lastLocalIntervalPreset()
     internal actual fun localIntervalDefaults(preset: LocalIntervalPreset?) = settingsRepository.localIntervalDefaults(preset)
     internal actual fun lastStairEstimateHeight() = settingsRepository.lastStairEstimateHeight
+    internal actual fun lastRunningProgramOptions() = settingsRepository.lastRunningProgramOptions
     internal actual fun lastStepmillHeightCm() = settingsRepository.lastStepmillHeightCm
     internal actual fun startStairStepper(stepmillHeightCm: Double?): Boolean {
         if (!podConnection.value.connected || live.value.unsupportedOdrHz != null || live.value.workoutRawSession != null ||
@@ -117,8 +119,9 @@ actual class MainViewModel internal constructor(
     internal actual fun startTreadmillProgram(
         steps: List<TreadmillProgramStep>, foot: TrainingFoot, purpose: TreadmillCapture, completedCount: Int,
         finishSteps: List<TreadmillFinishStep>, gradeCaptureId: String?, gradePlanKey: String?, referenceSpeed: Double?,
+        runningOptions: RunningProgramOptions?,
     ) = pipeline.startTreadmillProgram(steps, foot, purpose, completedCount, finishSteps,
-        gradeCaptureId, gradePlanKey, referenceSpeed)
+        gradeCaptureId, gradePlanKey, referenceSpeed, runningOptions)
     internal actual fun setTreadmillProgramGait(gait: TreadmillGait) = pipeline.setTreadmillProgramGait(gait)
     internal actual fun requestTreadmillProgramStop() = pipeline.requestTreadmillProgramStop()
     internal actual fun resolveTreadmillProgramStop(save: Boolean?) = pipeline.resolveTreadmillProgramStop(save)

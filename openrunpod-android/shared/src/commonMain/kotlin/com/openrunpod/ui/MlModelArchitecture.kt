@@ -54,7 +54,7 @@ internal fun MlModelArchitecture() {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                ModelNode("P66", localized("속도 모델", "Speed model"), speed, colors.primaryContainer, colors.onPrimaryContainer)
+                ModelNode("P121", localized("속도 모델", "Speed model"), speed, colors.primaryContainer, colors.onPrimaryContainer)
                 ModelArrow(speed)
                 ModelNode("CNN + TCN-B", localized("커널 3·7·15 · Haar\n32차원 잔차 융합", "Kernels 3·7·15 · Haar\n32D residual fusion"), speed, colors.surface)
                 ModelArrow(speed)
@@ -71,6 +71,8 @@ internal fun MlModelArchitecture() {
                 ModelNode(localized("속도 보정", "Speed correction"), localized("보조 주기 검출과 혼합\n전환 시 로컬 속도 반영", "Blend extra cycles\nLocal speed on changes"), speed, colors.surface)
                 ModelArrow(speed)
                 ModelNode(localized("P66 추세 보정", "P66 trend"), localized("주파수 대역별 GRU\n주기별 속도와 신뢰도", "GRU per band\nCycle speed and confidence"), speed, colors.surface)
+                ModelArrow(speed)
+                ModelNode("P121", localized("원본 착지 신호 · 최근 3회 평균", "Native impacts · Last three average"), speed, colors.surface)
                 ModelArrow(speed)
                 ModelNode(localized("속도", "Speed"), "km/h", speed, colors.primaryContainer, colors.onPrimaryContainer)
             }
